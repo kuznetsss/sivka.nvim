@@ -2,7 +2,7 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local config = require("tasksd.config")
+local config = require("sivka.config")
 
 -- `config.current` is module-level mutable state and `require` caches modules,
 -- so without a reset every test would inherit the previous test's setup() call.

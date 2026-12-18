@@ -2,10 +2,10 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local highlights = require("tasksd.highlights")
-local window = require("tasksd.output.window")
+local highlights = require("sivka.highlights")
+local window = require("sivka.output.window")
 
----@type tasksd.output.Placement
+---@type sivka.output.Placement
 local DEFAULT = { position = "bottom", size = "30%" }
 
 ---@param opts table|nil

@@ -1,5 +1,5 @@
 {
-  description = "tasksd-client.nvim — Neovim client for tasksd";
+  description = "sivka.nvim — Neovim client for tasksd";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -20,7 +20,7 @@
 
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
-          name = "tasksd-client.nvim";
+          name = "sivka.nvim";
 
           packages = with pkgs; [
             coreutils
@@ -36,7 +36,7 @@
           shellHook = ''
             export MINI_NVIM="${pkgs.vimPlugins.mini-nvim}"
             # stderr, so that `nix develop --command <cmd>` can be read from.
-            echo "tasksd-client.nvim devshell — run 'just' to list recipes" >&2
+            echo "sivka.nvim devshell — run 'just' to list recipes" >&2
           '';
         };
       });

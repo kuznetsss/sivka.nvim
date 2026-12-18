@@ -2,9 +2,9 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local config = require("tasksd.config")
-local log = require("tasksd.log")
-local save = require("tasksd.save")
+local config = require("sivka.config")
+local log = require("sivka.log")
+local save = require("sivka.save")
 
 local dir = vim.fn.tempname()
 

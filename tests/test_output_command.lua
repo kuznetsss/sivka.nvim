@@ -2,10 +2,10 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local command = require("tasksd.command")
-local output = require("tasksd.output")
-local output_command = require("tasksd.command.output")
-local window = require("tasksd.output.window")
+local command = require("sivka.command")
+local output = require("sivka.output")
+local output_command = require("sivka.command.output")
+local window = require("sivka.output.window")
 
 local T = new_set()
 
@@ -32,7 +32,7 @@ T["from_argv()"]["does not care about argument order"] = function()
   )
 end
 
--- The bang is the force, so `:Tasksd! output position=right` means "right, at
+-- The bang is the force, so `:Sivka! output position=right` means "right, at
 -- the configured size" rather than "right, at whatever width it was dragged to".
 T["from_argv()"]["turns the bang into a force"] = function()
   local opts = assert(output_command.from_argv({ "position=right" }, true))
@@ -66,7 +66,7 @@ T["validate()"]["turns force into a reset"] = function()
   })
 end
 
--- The task id is not part of what `tasksd.output` is told: it decides between
+-- The task id is not part of what `sivka.output` is told: it decides between
 -- `show` and `toggle` instead.
 T["validate()"]["leaves the task id behind"] = function()
   eq(output_command.validate({ task_id = 3 }), {})
@@ -184,8 +184,8 @@ T["lua api"] = new_set()
 -- The command line and the Lua call are the same request written two ways.
 T["lua api"]["matches the command line"] = function()
   with_stubbed_output(function(calls)
-    vim.cmd("Tasksd! output task_id=3 position=right")
-    require("tasksd").output({ task_id = 3, position = "right", force = true })
+    vim.cmd("Sivka! output task_id=3 position=right")
+    require("sivka").output({ task_id = 3, position = "right", force = true })
 
     eq(#calls, 2)
     eq(calls[1], calls[2])
@@ -199,8 +199,8 @@ T["registration"]["is a subcommand"] = function()
   eq(vim.tbl_contains(command.names(), "output"), true)
 end
 
-T["registration"]["completes through :Tasksd"] = function()
-  eq(vim.fn.getcompletion("Tasksd output pos", "cmdline"), { "position=" })
+T["registration"]["completes through :Sivka"] = function()
+  eq(vim.fn.getcompletion("Sivka output pos", "cmdline"), { "position=" })
 end
 
 -- `nvim_create_user_command` is declared with bang = true, and dispatch hands
@@ -213,7 +213,7 @@ T["registration"]["passes the bang through to the subcommand"] = function()
   end
 
   local ok, err = pcall(function()
-    vim.cmd("Tasksd! output")
+    vim.cmd("Sivka! output")
   end)
 
   command.subcommands.output.impl = original

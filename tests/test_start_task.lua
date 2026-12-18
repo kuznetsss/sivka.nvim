@@ -2,11 +2,11 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local client = require("tasksd.client")
-local config = require("tasksd.config")
-local last = require("tasksd.last")
-local log = require("tasksd.log")
-local start_task = require("tasksd.command.start_task")
+local client = require("sivka.client")
+local config = require("sivka.config")
+local last = require("sivka.last")
+local log = require("sivka.log")
+local start_task = require("sivka.command.start_task")
 
 local TASKSD = os.getenv("TASKSD_BIN")
 
@@ -14,7 +14,7 @@ local socket_counter = 0
 local sockets = {}
 local function new_socket()
   socket_counter = socket_counter + 1
-  local path = ("/tmp/tasksd-nvim-start-%d-%d.sock"):format(vim.uv.os_getpid(), socket_counter)
+  local path = ("/tmp/sivka-start-%d-%d.sock"):format(vim.uv.os_getpid(), socket_counter)
   table.insert(sockets, path)
   vim.fn.delete(path)
   return path
@@ -339,7 +339,7 @@ T["run()"] = new_set()
 
 ---Run `fn` with `send` replaced by a recorder and the form stubbed out, so
 ---nothing here opens a window or reaches for a daemon.
----@param fn fun(sent: tasksd.TaskStartParams[], opened: tasksd.command.start_task.Opts[])
+---@param fn fun(sent: sivka.TaskStartParams[], opened: sivka.command.start_task.Opts[])
 local function without_side_effects(fn)
   local original_send, original_open = start_task.send, start_task.open
   local sent, opened = {}, {}
@@ -391,8 +391,8 @@ end
 -- The command line and the Lua call are the same request written two ways.
 T["run()"]["matches the command line"] = function()
   without_side_effects(function(sent)
-    vim.cmd("Tasksd start_task working_dir=/tmp show_output=false command=ls -la")
-    require("tasksd").start_task({ working_dir = "/tmp", show_output = false, command = "ls -la" })
+    vim.cmd("Sivka start_task working_dir=/tmp show_output=false command=ls -la")
+    require("sivka").start_task({ working_dir = "/tmp", show_output = false, command = "ls -la" })
     eq(#sent, 2)
     eq(sent[1], sent[2])
   end)
@@ -411,10 +411,10 @@ end
 T["complete_dir()"] = new_set()
 
 T["complete_dir()"]["offers directories, and only directories"] = function()
-  local start, matches = start_task.complete_dir("lua/tasksd/")
+  local start, matches = start_task.complete_dir("lua/sivka/")
   eq(start, 0)
-  eq(vim.tbl_contains(matches, "lua/tasksd/install/"), true)
-  eq(vim.tbl_contains(matches, "lua/tasksd/form.lua"), false)
+  eq(vim.tbl_contains(matches, "lua/sivka/install/"), true)
+  eq(vim.tbl_contains(matches, "lua/sivka/form.lua"), false)
 end
 
 T["complete_command()"] = new_set()
@@ -426,9 +426,9 @@ T["complete_command()"]["offers executables for the first word"] = function()
 end
 
 T["complete_command()"]["offers paths for later words"] = function()
-  local start, matches = start_task.complete_command("cat lua/tasksd/for")
+  local start, matches = start_task.complete_command("cat lua/sivka/for")
   eq(start, 4)
-  eq(vim.tbl_contains(matches, "lua/tasksd/form.lua"), true)
+  eq(vim.tbl_contains(matches, "lua/sivka/form.lua"), true)
 end
 
 T["complete_command()"]["starts a new word after a trailing space"] = function()
@@ -456,7 +456,7 @@ T["start()"]["remembers the task it started"] = function()
   -- Asked as a later connection to the same socket, which is what a restarted
   -- daemon looks like: the params carry over, the id does not.
   local other = { socket_path = socket }
-  ---@cast other tasksd.Client
+  ---@cast other sivka.Client
   local found, id = last.for_client(other)
   local params = assert(found, "nothing was recorded")
   eq(params.executable, "true")
@@ -470,7 +470,7 @@ T["start()"]["remembers nothing when the daemon refused"] = function()
   local _, socket = start_sync({ working_dir = "/no/such/directory", command = "true" }, 1)
 
   local other = { socket_path = socket }
-  ---@cast other tasksd.Client
+  ---@cast other sivka.Client
   eq(last.for_client(other), nil)
 end
 

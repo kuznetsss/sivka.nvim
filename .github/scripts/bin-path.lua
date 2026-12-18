@@ -8,4 +8,4 @@ vim.opt.runtimepath:prepend(vim.fn.getcwd())
 
 -- `io.write`, not `print`: under `nvim -l` print goes through the message
 -- system and lands on stderr, where the caller cannot read it.
-io.write(require("tasksd.install").bin_path() .. "\n")
+io.write(require("sivka.install").bin_path() .. "\n")

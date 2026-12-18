@@ -2,9 +2,9 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local config = require("tasksd.config")
-local health = require("tasksd.health")
-local install = require("tasksd.install")
+local config = require("sivka.config")
+local health = require("sivka.health")
+local install = require("sivka.install")
 
 local TASKSD = os.getenv("TASKSD_BIN")
 
@@ -73,7 +73,7 @@ end
 
 ---Run `fn` with both of the fallbacks behind `daemon.path` taken away, so a
 ---case about an unusable path reports the same on a machine that has run
----`:Tasksd install` as on one that has not.
+---`:Sivka install` as on one that has not.
 local function with_no_tasksd(fn)
   local is_installed, path = install.is_installed, assert(vim.uv.os_getenv("PATH"))
   ---@diagnostic disable-next-line: duplicate-set-field
@@ -143,7 +143,7 @@ T["check()"]["reports a missing executable and how to get one"] = function()
 
   local err = find(entries, "error", "executable not found")
   MiniTest.expect.no_equality(err, nil)
-  eq(advises(err, ":Tasksd install"), true)
+  eq(advises(err, ":Sivka install"), true)
 
   -- Nothing to run means nothing to ask for a version: the check must stop
   -- rather than report a second, confusing failure about the same cause.
@@ -196,7 +196,7 @@ T["check()"]["rejects a daemon older than the client requires"] = function()
   local err = find(run_check(), "error", "too old")
 
   MiniTest.expect.no_equality(err, nil)
-  eq(advises(err, ":Tasksd install"), true)
+  eq(advises(err, ":Sivka install"), true)
 end
 
 -- Errors, not warnings: a binary that will not say what it is cannot be held to

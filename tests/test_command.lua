@@ -2,10 +2,10 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local command = require("tasksd.command")
-local config = require("tasksd.config")
-local daemon = require("tasksd.daemon")
-local install = require("tasksd.install")
+local command = require("sivka.command")
+local config = require("sivka.config")
+local daemon = require("sivka.daemon")
+local install = require("sivka.install")
 
 local T = new_set()
 
@@ -55,7 +55,7 @@ end
 
 ---Run `fn` with a satisfying tasksd already in place, however it got there.
 ---@param version string
----@param source tasksd.ExeSource
+---@param source sivka.ExeSource
 local function with_usable(version, source, fn)
   local original_exe, original_usable = daemon.executable, daemon.usable_version
 
@@ -101,33 +101,33 @@ T["completion"] = new_set()
 -- Against command.names() rather than a hardcoded list, so adding a subcommand
 -- does not mean editing this case.
 T["completion"]["offers every subcommand"] = function()
-  eq(vim.fn.getcompletion("Tasksd ", "cmdline"), command.names())
+  eq(vim.fn.getcompletion("Sivka ", "cmdline"), command.names())
 end
 
 T["completion"]["filters by prefix"] = function()
-  eq(vim.fn.getcompletion("Tasksd st", "cmdline"), { "start_task" })
-  eq(vim.fn.getcompletion("Tasksd sh", "cmdline"), { "shutdown" })
+  eq(vim.fn.getcompletion("Sivka st", "cmdline"), { "start_task" })
+  eq(vim.fn.getcompletion("Sivka sh", "cmdline"), { "shutdown" })
 end
 
 T["completion"]["offers a settled subcommand's own arguments"] = function()
-  eq(vim.fn.getcompletion("Tasksd list_tasks ", "cmdline"), { "filter=" })
+  eq(vim.fn.getcompletion("Sivka list_tasks ", "cmdline"), { "filter=" })
 end
 
 T["completion"]["offers nothing for a subcommand that takes none"] = function()
-  eq(vim.fn.getcompletion("Tasksd shutdown ", "cmdline"), {})
+  eq(vim.fn.getcompletion("Sivka shutdown ", "cmdline"), {})
 end
 
 T["dispatch"] = new_set()
 
 T["dispatch"]["rejects an unknown subcommand"] = function()
   MiniTest.expect.error(function()
-    vim.cmd("Tasksd bogus")
+    vim.cmd("Sivka bogus")
   end, "unknown subcommand")
 end
 
 T["dispatch"]["rejects a missing subcommand"] = function()
   MiniTest.expect.error(function()
-    vim.cmd("Tasksd")
+    vim.cmd("Sivka")
   end, "expected a subcommand")
 end
 
@@ -137,7 +137,7 @@ T["dispatch"]["forwards the remaining arguments"] = function()
   command.subcommands.start_task.impl = function(args)
     got = args
   end
-  vim.cmd("Tasksd start_task foo bar")
+  vim.cmd("Sivka start_task foo bar")
   command.subcommands.start_task.impl = original
 
   eq(got, { "foo", "bar" })
@@ -148,15 +148,15 @@ T["lua api"] = new_set()
 -- Every subcommand is reachable from Lua under its own name, so the two
 -- surfaces cannot drift apart without this failing.
 T["lua api"]["has a function per subcommand"] = function()
-  local tasksd = require("tasksd")
+  local sivka = require("sivka")
   for _, name in ipairs(command.names()) do
-    eq({ name, type(tasksd[name]) }, { name, "function" })
+    eq({ name, type(sivka[name]) }, { name, "function" })
   end
 end
 
 T["lua api"]["exposes nothing the command line does not"] = function()
   local known = vim.list_extend({ "setup" }, command.names())
-  for name in pairs(require("tasksd")) do
+  for name in pairs(require("sivka")) do
     eq({ name, vim.tbl_contains(known, name) }, { name, true })
   end
 end
@@ -173,7 +173,7 @@ T["aliases"]["dispatches `repeat` to repeat_task"] = function()
   end
 
   local ok, err = pcall(function()
-    vim.cmd("Tasksd repeat")
+    vim.cmd("Sivka repeat")
   end)
 
   command.subcommands.repeat_task.impl = original
@@ -182,20 +182,20 @@ T["aliases"]["dispatches `repeat` to repeat_task"] = function()
 end
 
 T["aliases"]["are not offered in completion"] = function()
-  eq(vim.tbl_contains(vim.fn.getcompletion("Tasksd ", "cmdline"), "repeat"), false)
+  eq(vim.tbl_contains(vim.fn.getcompletion("Sivka ", "cmdline"), "repeat"), false)
 end
 
 T["install"] = new_set()
 
 T["install"]["completes its key"] = function()
-  eq(vim.fn.getcompletion("Tasksd install ", "cmdline"), { "method=" })
+  eq(vim.fn.getcompletion("Sivka install ", "cmdline"), { "method=" })
 end
 
 -- Against install.method_names() rather than a hardcoded list, so adding a
 -- method does not mean editing this case.
 T["install"]["completes the install methods"] = function()
   eq(
-    vim.fn.getcompletion("Tasksd install method=", "cmdline"),
+    vim.fn.getcompletion("Sivka install method=", "cmdline"),
     vim.tbl_map(function(name)
       return "method=" .. name
     end, install.method_names())
@@ -203,13 +203,13 @@ T["install"]["completes the install methods"] = function()
 end
 
 T["install"]["filters methods by prefix"] = function()
-  eq(vim.fn.getcompletion("Tasksd install method=g", "cmdline"), { "method=github" })
+  eq(vim.fn.getcompletion("Sivka install method=g", "cmdline"), { "method=github" })
 end
 
 T["install"]["passes the method through"] = function()
   with_stubbed_run(function(calls)
     with_notify(function()
-      vim.cmd("Tasksd install method=github")
+      vim.cmd("Sivka install method=github")
       calls[1].done(true, nil)
     end)
     eq(#calls, 1)
@@ -222,7 +222,7 @@ end
 T["install"]["hands an unknown method to install.run"] = function()
   with_stubbed_run(function(calls)
     with_notify(function()
-      vim.cmd("Tasksd install method=bogus")
+      vim.cmd("Sivka install method=bogus")
       calls[1].done(false, "unknown install method `bogus`")
     end)
     eq(calls[1].name, "bogus")
@@ -235,7 +235,7 @@ T["install"]["falls back to the configured method"] = function()
 
   with_stubbed_run(function(calls)
     with_notify(function()
-      vim.cmd("Tasksd install")
+      vim.cmd("Sivka install")
       calls[1].done(true, nil)
     end)
     eq(calls[1].name, "cargo")
@@ -258,7 +258,7 @@ T["install"]["skips when a satisfying tasksd is already there"] = function()
   end, function()
     with_usable("0.2.0", "config", function()
       with_notify(function(messages)
-        vim.cmd("Tasksd install")
+        vim.cmd("Sivka install")
 
         eq(ran, false)
         eq(messages[#messages]:find("already available", 1, true) ~= nil, true)
@@ -272,15 +272,15 @@ T["install"]["says how to install anyway"] = function()
   with_run(function() end, function()
     with_usable("0.2.0", "installed", function()
       with_notify(function(messages)
-        vim.cmd("Tasksd install")
-        eq(messages[#messages]:find("`:Tasksd! install`", 1, true) ~= nil, true)
+        vim.cmd("Sivka install")
+        eq(messages[#messages]:find("`:Sivka! install`", 1, true) ~= nil, true)
       end)
     end)
   end)
 end
 
 -- Vim attaches a bang to the command name, never to an argument, so the force
--- spelling is `:Tasksd! install` and not `:Tasksd install!`.
+-- spelling is `:Sivka! install` and not `:Sivka install!`.
 T["install"]["installs anyway when banged"] = function()
   local calls = {}
 
@@ -289,7 +289,7 @@ T["install"]["installs anyway when banged"] = function()
   end, function()
     with_usable("0.2.0", "installed", function()
       with_notify(function()
-        vim.cmd("Tasksd! install method=cargo")
+        vim.cmd("Sivka! install method=cargo")
         eq(#calls, 1)
         eq(calls[1].name, "cargo")
         calls[1].done(true, nil)
@@ -301,7 +301,7 @@ end
 T["install"]["announces the method before it starts"] = function()
   with_stubbed_run(function(calls)
     with_notify(function(messages)
-      vim.cmd("Tasksd install method=cargo")
+      vim.cmd("Sivka install method=cargo")
       eq(#messages, 1)
       eq(messages[1]:find("cargo", 1, true) ~= nil, true)
       calls[1].done(true, nil)
@@ -312,7 +312,7 @@ end
 T["install"]["reports where it installed to"] = function()
   with_stubbed_run(function(calls)
     with_notify(function(messages)
-      vim.cmd("Tasksd install method=cargo")
+      vim.cmd("Sivka install method=cargo")
       calls[1].done(true, nil)
       eq(messages[#messages]:find(install.bin_path(), 1, true) ~= nil, true)
     end)
@@ -324,7 +324,7 @@ end
 T["install"]["shows progress while an install is running"] = function()
   with_stubbed_run(function(calls)
     with_notify(function(messages)
-      vim.cmd("Tasksd install method=auto")
+      vim.cmd("Sivka install method=auto")
       calls[1].report("trying `github`")
       eq(messages[#messages]:find("trying `github`", 1, true) ~= nil, true)
       calls[1].done(true, nil)
@@ -335,7 +335,7 @@ end
 T["install"]["reports the failure a method returned"] = function()
   with_stubbed_run(function(calls)
     with_notify(function(messages)
-      vim.cmd("Tasksd install method=cargo")
+      vim.cmd("Sivka install method=cargo")
       calls[1].done(false, "cargo is not on $PATH")
       eq(messages[#messages]:find("cargo is not on $PATH", 1, true) ~= nil, true)
     end)
@@ -347,8 +347,8 @@ end
 T["install"]["refuses a second install while one is running"] = function()
   with_stubbed_run(function(calls)
     with_notify(function(messages)
-      vim.cmd("Tasksd install method=cargo")
-      vim.cmd("Tasksd install method=github")
+      vim.cmd("Sivka install method=cargo")
+      vim.cmd("Sivka install method=github")
       eq(#calls, 1)
       eq(messages[#messages]:find("already running", 1, true) ~= nil, true)
 
@@ -361,16 +361,16 @@ end
 T["install"]["accepts another install once the first finished"] = function()
   with_stubbed_run(function(calls)
     with_notify(function()
-      vim.cmd("Tasksd install method=cargo")
+      vim.cmd("Sivka install method=cargo")
       calls[1].done(false, "boom")
-      vim.cmd("Tasksd install method=github")
+      vim.cmd("Sivka install method=github")
       eq(#calls, 2)
       calls[2].done(true, nil)
     end)
   end)
 end
 
--- `on_done` exists because an install is asynchronous and `:Tasksd install`
+-- `on_done` exists because an install is asynchronous and `:Sivka install`
 -- reports only by notifying: a script driving this headlessly has nothing else
 -- to wait on. Every other case in this file leaves it out, which is the
 -- coverage that it stays optional.
@@ -378,7 +378,7 @@ T["install"]["reports success through on_done"] = function()
   with_stubbed_run(function(calls)
     with_notify(function()
       local outcome
-      require("tasksd").install({
+      require("sivka").install({
         method = "cargo",
         on_done = function(ok, err)
           outcome = { ok = ok, err = err }
@@ -396,7 +396,7 @@ T["install"]["reports a failure through on_done"] = function()
   with_stubbed_run(function(calls)
     with_notify(function()
       local outcome
-      require("tasksd").install({
+      require("sivka").install({
         method = "cargo",
         on_done = function(ok, err)
           outcome = { ok = ok, err = err }
@@ -419,7 +419,7 @@ T["install"]["reports the skip through on_done"] = function()
     with_usable("0.2.0", "installed", function()
       with_notify(function()
         local outcome
-        require("tasksd").install({
+        require("sivka").install({
           on_done = function(ok, err)
             outcome = { ok = ok, err = err }
           end,
@@ -436,8 +436,8 @@ T["install"]["reports a refused concurrent install through on_done"] = function(
   with_stubbed_run(function(calls)
     with_notify(function()
       local outcome
-      require("tasksd").install({ method = "cargo" })
-      require("tasksd").install({
+      require("sivka").install({ method = "cargo" })
+      require("sivka").install({
         method = "cargo",
         on_done = function(ok, err)
           outcome = { ok = ok, err = err }
@@ -456,7 +456,7 @@ end
 
 T["install"]["rejects an on_done that is not a function"] = function()
   ---@diagnostic disable-next-line: assign-type-mismatch
-  local ok = pcall(require("tasksd").install, { on_done = "nope" })
+  local ok = pcall(require("sivka").install, { on_done = "nope" })
   eq(ok, false)
 end
 

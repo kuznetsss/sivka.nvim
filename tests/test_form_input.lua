@@ -10,7 +10,7 @@ local eq = MiniTest.expect.equality
 local child = MiniTest.new_child_neovim()
 
 local OPEN = [[
-  _G.form = require("tasksd.form").open({
+  _G.form = require("sivka.form").open({
     title = "Test",
     keys = { next_field = "<Tab>", prev_field = "<S-Tab>", submit = "<CR>", cancel = "<Esc>" },
     fields = {
@@ -22,7 +22,7 @@ local OPEN = [[
 ]]
 
 local OPEN_TOGGLE = [[
-  _G.form = require("tasksd.form").open({
+  _G.form = require("sivka.form").open({
     title = "Test",
     keys = { next_field = "<Tab>", toggle = "<Space>", submit = "<CR>", cancel = "<Esc>" },
     fields = {

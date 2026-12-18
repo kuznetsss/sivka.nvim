@@ -2,8 +2,8 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local form = require("tasksd.form")
-local highlights = require("tasksd.highlights")
+local form = require("sivka.form")
+local highlights = require("sivka.highlights")
 
 local KEYS = {
   next_field = "<Tab>",
@@ -14,7 +14,7 @@ local KEYS = {
 }
 
 ---@param on_submit fun(values: table<string, string>)|nil
----@return tasksd.Form
+---@return sivka.Form
 local function open(on_submit)
   return form.open({
     title = "Test",
@@ -28,7 +28,7 @@ local function open(on_submit)
 end
 
 ---@param checked boolean|nil
----@return tasksd.Form
+---@return sivka.Form
 local function open_toggle(checked)
   return form.open({
     title = "Test",
@@ -44,7 +44,7 @@ end
 ---The group the line of field `index` is drawn in, if any. The label on that
 ---line is virtual text and carries its group inside the chunk, so it is not one
 ---of these.
----@param f tasksd.Form
+---@param f sivka.Form
 ---@param index integer
 ---@return string|nil
 local function line_hl(f, index)
@@ -184,7 +184,7 @@ T["form"]["sets a completefunc only when a field can complete"] = function()
     },
     on_submit = function() end,
   })
-  eq(vim.bo[g.buf].completefunc, "v:lua.require'tasksd.form'.complete")
+  eq(vim.bo[g.buf].completefunc, "v:lua.require'sivka.form'.complete")
 end
 
 T["form"]["carries the plugin's filetype"] = function()
@@ -255,7 +255,7 @@ end
 
 ---Replace a field's text the way typing does. `nvim_buf_set_lines` would take
 ---the line's label extmark with it, which changes what the layout measures.
----@param f tasksd.Form
+---@param f sivka.Form
 ---@param row integer
 ---@param text string
 local function set_value(f, row, text)
@@ -394,14 +394,14 @@ T["toggle"]["flips the field and redraws the box"] = function()
 end
 
 T["toggle"]["colours the box by the state it stands for"] = function()
-  eq(line_hl(open_toggle(false), 2), "TasksdFormToggleOff")
-  eq(line_hl(open_toggle(true), 2), "TasksdFormToggleOn")
+  eq(line_hl(open_toggle(false), 2), "SivkaFormToggleOff")
+  eq(line_hl(open_toggle(true), 2), "SivkaFormToggleOn")
 end
 
 T["toggle"]["recolours the box when it flips"] = function()
   local f = open_toggle(false)
   f:toggle(2)
-  eq(line_hl(f, 2), "TasksdFormToggleOn")
+  eq(line_hl(f, 2), "SivkaFormToggleOn")
 end
 
 T["toggle"]["leaves a text field's line uncoloured"] = function()

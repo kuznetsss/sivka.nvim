@@ -2,11 +2,11 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local client = require("tasksd.client")
-local config = require("tasksd.config")
-local list_tasks = require("tasksd.command.list_tasks")
-local log = require("tasksd.log")
-local start_task = require("tasksd.command.start_task")
+local client = require("sivka.client")
+local config = require("sivka.config")
+local list_tasks = require("sivka.command.list_tasks")
+local log = require("sivka.log")
+local start_task = require("sivka.command.start_task")
 
 local TASKSD = os.getenv("TASKSD_BIN")
 
@@ -14,7 +14,7 @@ local socket_counter = 0
 local sockets = {}
 local function new_socket()
   socket_counter = socket_counter + 1
-  local path = ("/tmp/tasksd-nvim-list-%d-%d.sock"):format(vim.uv.os_getpid(), socket_counter)
+  local path = ("/tmp/sivka-list-%d-%d.sock"):format(vim.uv.os_getpid(), socket_counter)
   table.insert(sockets, path)
   vim.fn.delete(path)
   return path
@@ -43,7 +43,7 @@ end
 
 ---Point the plugin at a daemon of this case's own, and at a picker that only
 ---records the spec it was handed.
----@return fun(): tasksd.picker.Spec|nil opened
+---@return fun(): sivka.picker.Spec|nil opened
 local function use_own_daemon()
   local socket = new_socket()
   local opened
@@ -160,7 +160,7 @@ T["complete()"]["filters them by prefix"] = function()
 end
 
 T["complete()"]["is reachable from the command line"] = function()
-  eq(vim.fn.getcompletion("Tasksd list_tasks ", "cmdline"), { "filter=" })
+  eq(vim.fn.getcompletion("Sivka list_tasks ", "cmdline"), { "filter=" })
 end
 
 --------------------------------------------------------------------------------

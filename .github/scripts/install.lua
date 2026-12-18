@@ -1,4 +1,4 @@
----Installs tasksd for the ci workflow, through the entry point `:Tasksd
+---Installs tasksd for the ci workflow, through the entry point `:Sivka
 ---install` uses. The configured default method, `auto`, downloads a release
 ---where one is published and builds from source where it is not, so one call
 ---covers every runner -- and it declines to install over a usable tasksd,
@@ -19,7 +19,7 @@ local TIMEOUT_MS = 20 * 60 * 1000
 
 local result
 
-require("tasksd").install({
+require("sivka").install({
   on_done = function(ok, err)
     result = { ok = ok, err = err }
   end,

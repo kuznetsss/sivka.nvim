@@ -2,13 +2,13 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local config = require("tasksd.config")
-local picker = require("tasksd.picker")
+local config = require("sivka.config")
+local picker = require("sivka.picker")
 
 ---@param text string
 ---@param hl? string
 ---@param align? "left"|"right"
----@return tasksd.picker.Column
+---@return sivka.picker.Column
 local function column(text, hl, align)
   return { text = text, hl = hl, align = align }
 end

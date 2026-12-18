@@ -2,11 +2,11 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local task = require("tasksd.task")
+local task = require("sivka.task")
 
 ---A client that only records what was registered on it, and a way to push a
 ---notification through everything registered for it.
----@return tasksd.Client, fun(method: string, params: table)
+---@return sivka.Client, fun(method: string, params: table)
 local function fake_client()
   local listeners = {}
   local client = {
@@ -16,7 +16,7 @@ local function fake_client()
       return function() end
     end,
   }
-  ---@cast client tasksd.Client
+  ---@cast client sivka.Client
 
   return client,
     function(method, params)
@@ -118,7 +118,7 @@ local function listed(id)
   return { id = id, info = { executable = "sleep", args = { "60" }, working_dir = "/tmp" } }
 end
 
----@param entries tasksd.TaskEntry[]
+---@param entries sivka.TaskEntry[]
 ---@return string[]
 local function ids_and_states(entries)
   return vim.tbl_map(function(entry)

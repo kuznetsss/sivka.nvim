@@ -2,17 +2,17 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local buffer = require("tasksd.output.buffer")
-local client = require("tasksd.client")
-local config = require("tasksd.config")
-local output = require("tasksd.output")
-local start_task = require("tasksd.command.start_task")
-local window = require("tasksd.output.window")
+local buffer = require("sivka.output.buffer")
+local client = require("sivka.client")
+local config = require("sivka.config")
+local output = require("sivka.output")
+local start_task = require("sivka.command.start_task")
+local window = require("sivka.output.window")
 
 local TASKSD = os.getenv("TASKSD_BIN")
 
 -- Short path on purpose: unix socket paths are capped near 104 bytes.
-local SOCKET = ("/tmp/tasksd-nvim-output-%d.sock"):format(vim.uv.os_getpid())
+local SOCKET = ("/tmp/sivka-output-%d.sock"):format(vim.uv.os_getpid())
 
 ---@return integer|nil
 local function shown()
@@ -247,12 +247,12 @@ T["show()"]["names the buffer after the task"] = function()
     return has(lines(), "two")
   end)
 
-  eq(vim.api.nvim_buf_get_name(assert(shown())), ("tasksd://task/%d"):format(id))
+  eq(vim.api.nvim_buf_get_name(assert(shown())), ("sivka://task/%d"):format(id))
 end
 
 T["attach()"] = new_set()
 
----@return tasksd.Client
+---@return sivka.Client
 local function connection()
   local c
   client.get(function(got)
@@ -275,7 +275,7 @@ T["attach()"]["takes the buffer name back from the session it replaces"] = funct
   output.attach(c, id)
 
   eq(vim.api.nvim_buf_is_valid(first), false)
-  eq(vim.api.nvim_buf_get_name(assert(shown())), ("tasksd://task/%d"):format(id))
+  eq(vim.api.nvim_buf_get_name(assert(shown())), ("sivka://task/%d"):format(id))
 end
 
 -- Both sessions are the same task on the same connection, so they are the same

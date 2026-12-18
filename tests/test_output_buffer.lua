@@ -2,27 +2,27 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local buffer = require("tasksd.output.buffer")
+local buffer = require("sivka.output.buffer")
 
----@type tasksd.output.Buffer[]
+---@type sivka.output.Buffer[]
 local opened = {}
 
 ---@param max_lines integer|nil
----@return tasksd.output.Buffer
+---@return sivka.output.Buffer
 local function new(max_lines)
   local b = buffer.new({ max_lines = max_lines or 100 })
   table.insert(opened, b)
   return b
 end
 
----@param b tasksd.output.Buffer
+---@param b sivka.output.Buffer
 ---@return string[]
 local function lines(b)
   return vim.api.nvim_buf_get_lines(b.buf, 0, -1, false)
 end
 
 ---Output as it comes off the wire, terminator and all.
----@param b tasksd.output.Buffer
+---@param b sivka.output.Buffer
 ---@param from integer
 ---@param texts string[]
 local function output(b, from, texts)
@@ -33,7 +33,7 @@ end
 
 ---The group each row is drawn in, by 1-based row. Rows carrying no mark -- the
 ---task's own output -- are absent.
----@param b tasksd.output.Buffer
+---@param b sivka.output.Buffer
 ---@return table<integer, string>
 local function marks(b)
   local found = {}
@@ -225,7 +225,7 @@ T["highlights"]["colours a placeholder and leaves output alone"] = function()
   local b = new()
   output(b, 0, { "one" })
   b:missed({ from_line = 1, missed = 2 })
-  eq(marks(b), { [2] = "TasksdOutputLoading", [3] = "TasksdOutputLoading" })
+  eq(marks(b), { [2] = "SivkaOutputLoading", [3] = "SivkaOutputLoading" })
 end
 
 T["highlights"]["colours a line the daemon could not supply"] = function()
@@ -233,7 +233,7 @@ T["highlights"]["colours a line the daemon could not supply"] = function()
   local gap = { from_line = 0, missed = 2 }
   b:missed(gap)
   b:fill(gap, { { line = "one\n", line_number = 0 } })
-  eq(marks(b), { [2] = "TasksdOutputLost" })
+  eq(marks(b), { [2] = "SivkaOutputLost" })
 end
 
 T["highlights"]["takes the mark off a placeholder that was filled"] = function()
@@ -260,15 +260,15 @@ T["highlights"]["tells a clean exit from a failed one"] = function()
   failed:finish({ task_id = 2, exit_code = 1, signal = vim.NIL })
   signalled:finish({ task_id = 3, exit_code = vim.NIL, signal = 9 })
 
-  eq(marks(ok), { [1] = "TasksdOutputExit" })
-  eq(marks(failed), { [1] = "TasksdOutputExitFailed" })
-  eq(marks(signalled), { [1] = "TasksdOutputExitFailed" })
+  eq(marks(ok), { [1] = "SivkaOutputExit" })
+  eq(marks(failed), { [1] = "SivkaOutputExitFailed" })
+  eq(marks(signalled), { [1] = "SivkaOutputExitFailed" })
 end
 
 T["highlights"]["colours a note that is not about an exit"] = function()
   local b = new()
   b:note("task 7 has already finished")
-  eq(marks(b), { [1] = "TasksdOutputNote" })
+  eq(marks(b), { [1] = "SivkaOutputNote" })
 end
 
 T["close()"] = new_set()

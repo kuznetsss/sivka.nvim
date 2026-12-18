@@ -2,8 +2,8 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local config = require("tasksd.config")
-local highlights = require("tasksd.highlights")
+local config = require("sivka.config")
+local highlights = require("sivka.highlights")
 
 ---@param name string
 ---@return table
@@ -34,22 +34,22 @@ end
 
 T["apply()"]["links a group to its fallback"] = function()
   highlights.apply()
-  eq(hl("TasksdTaskId").link, "Number")
-  eq(hl("TasksdBorder").link, "FloatBorder")
+  eq(hl("SivkaTaskId").link, "Number")
+  eq(hl("SivkaBorder").link, "FloatBorder")
 end
 
 T["apply()"]["leaves a group the user has already defined alone"] = function()
-  vim.api.nvim_set_hl(0, "TasksdTaskId", { fg = "#ff0000" })
+  vim.api.nvim_set_hl(0, "SivkaTaskId", { fg = "#ff0000" })
   highlights.apply()
-  eq(hl("TasksdTaskId").link, nil)
-  eq(hl("TasksdTaskId").fg, tonumber("ff0000", 16))
+  eq(hl("SivkaTaskId").link, nil)
+  eq(hl("SivkaTaskId").fg, tonumber("ff0000", 16))
 end
 
 T["apply()"]["survives a colorscheme, links and all"] = function()
   highlights.apply()
   local before = vim.g.colors_name
   vim.cmd.colorscheme("habamax")
-  eq(hl("TasksdTaskId").link, "Number")
+  eq(hl("SivkaTaskId").link, "Number")
   if before then
     vim.cmd.colorscheme(before)
   end
@@ -94,23 +94,23 @@ T["shade()"]["is nothing when Normal is transparent"] = function()
   eq(highlights.shade(), nil)
 end
 
-T["shade()"]["gives TasksdNormal a background instead of its link"] = function()
+T["shade()"]["gives SivkaNormal a background instead of its link"] = function()
   config.current.output.shade = "50%"
   highlights.apply()
-  eq(hl("TasksdNormal").link, nil)
-  eq(hl("TasksdNormal").bg, tonumber("102040", 16))
+  eq(hl("SivkaNormal").link, nil)
+  eq(hl("SivkaNormal").bg, tonumber("102040", 16))
 end
 
 T["shade()"]["follows the colorscheme"] = function()
   local before = vim.g.colors_name
   vim.cmd.colorscheme("habamax")
   highlights.ensure()
-  local shaded = hl("TasksdNormal").bg
+  local shaded = hl("SivkaNormal").bg
   eq(shaded, highlights.shade())
 
   vim.cmd.colorscheme("desert")
-  eq(hl("TasksdNormal").bg, highlights.shade())
-  eq(hl("TasksdNormal").bg ~= shaded, true)
+  eq(hl("SivkaNormal").bg, highlights.shade())
+  eq(hl("SivkaNormal").bg ~= shaded, true)
   if before then
     vim.cmd.colorscheme(before)
   end

@@ -2,20 +2,20 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local last = require("tasksd.last")
+local last = require("sivka.last")
 
 ---A connection is only ever compared by identity here, so a socket path is all
 ---one has to have.
 ---@param socket_path string
----@return tasksd.Client
+---@return sivka.Client
 local function fake_client(socket_path)
   local client = { socket_path = socket_path }
-  ---@cast client tasksd.Client
+  ---@cast client sivka.Client
   return client
 end
 
 ---@param command string
----@return tasksd.TaskStartParams
+---@return sivka.TaskStartParams
 local function params(command)
   return {
     executable = command,

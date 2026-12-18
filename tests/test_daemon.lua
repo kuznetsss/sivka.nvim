@@ -2,10 +2,10 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local config = require("tasksd.config")
-local daemon = require("tasksd.daemon")
-local install = require("tasksd.install")
-local pin = require("tasksd.install.pin")
+local config = require("sivka.config")
+local daemon = require("sivka.daemon")
+local install = require("sivka.install")
+local pin = require("sivka.install.pin")
 
 local temps = {}
 
@@ -40,7 +40,7 @@ local T = new_set({
 
 T["executable()"] = new_set()
 
----Run `fn` with `tasksd.install` pretending a binary is (or is not) installed,
+---Run `fn` with `sivka.install` pretending a binary is (or is not) installed,
 ---so the result does not depend on whether this machine has a real one.
 ---
 ---`daemon.lua` calls these through the module table at call time, so replacing
@@ -102,7 +102,7 @@ end
 -- rejected as unrunnable on a file the user can plainly see.
 T["executable()"]["expands ~ in the configured path"] = function()
   local exe =
-    vim.fs.joinpath(vim.uv.os_homedir(), (".tasksd-nvim-test-exe-%d"):format(vim.uv.os_getpid()))
+    vim.fs.joinpath(vim.uv.os_homedir(), (".sivka-test-exe-%d"):format(vim.uv.os_getpid()))
   vim.fn.writefile({ "#!/bin/sh", "exit 0" }, exe)
   vim.fn.setfperm(exe, "rwx------")
 
@@ -135,7 +135,7 @@ T["argv()"]["maps config onto tasksd flags"] = function()
 end
 
 -- Stubbed because executable() prefers a plugin-installed binary, so on a
--- machine that has run `:Tasksd install` the answer is a path, not a bare name.
+-- machine that has run `:Sivka install` the answer is a path, not a bare name.
 T["argv()"]["takes its program from executable()"] = function()
   config.setup({ daemon = { path = "" } })
   with_installed(nil, function()
@@ -195,10 +195,10 @@ T["usable_version()"]["names daemon.path when that is what is stale"] = function
   eq(contains(err, pin.MIN_VERSION), true)
 end
 
-T["usable_version()"]["points at :Tasksd install for a stale installed binary"] = function()
+T["usable_version()"]["points at :Sivka install for a stale installed binary"] = function()
   local _, err = daemon.usable_version(fake_tasksd("tasksd 0.0.1"), "installed")
 
-  eq(contains(err, ":Tasksd install"), true)
+  eq(contains(err, ":Sivka install"), true)
 end
 
 T["usable_version()"]["rejects a binary that will not say what it is"] = function()
@@ -213,7 +213,7 @@ end
 -- failing with a reason.
 T["usable_version()"]["stops ensure() before anything is spawned"] = function()
   config.setup({ daemon = { path = fake_tasksd("tasksd 0.0.1") } })
-  local socket_path = ("/tmp/tasksd-nvim-test-stale-%d.sock"):format(vim.uv.os_getpid())
+  local socket_path = ("/tmp/sivka-test-stale-%d.sock"):format(vim.uv.os_getpid())
   vim.fn.delete(socket_path)
 
   local done, ok, err = false, nil, nil
@@ -245,7 +245,7 @@ T["ensure()"] = new_set()
 -- launching. /bin/sh spawns fine and then rejects tasksd's flags: that shape.
 T["ensure()"]["hands its callback back on the main loop"] = function()
   config.setup({ daemon = { path = "/bin/sh" } })
-  local socket_path = ("/tmp/tasksd-nvim-test-ensure-%d.sock"):format(vim.uv.os_getpid())
+  local socket_path = ("/tmp/sivka-test-ensure-%d.sock"):format(vim.uv.os_getpid())
   vim.fn.delete(socket_path)
 
   local done, ok, fast_context_err = false, nil, nil

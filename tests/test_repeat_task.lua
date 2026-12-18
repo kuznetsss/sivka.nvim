@@ -2,12 +2,12 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local client = require("tasksd.client")
-local config = require("tasksd.config")
-local last = require("tasksd.last")
-local log = require("tasksd.log")
-local repeat_task = require("tasksd.command.repeat_task")
-local start_task = require("tasksd.command.start_task")
+local client = require("sivka.client")
+local config = require("sivka.config")
+local last = require("sivka.last")
+local log = require("sivka.log")
+local repeat_task = require("sivka.command.repeat_task")
+local start_task = require("sivka.command.start_task")
 
 local TASKSD = os.getenv("TASKSD_BIN")
 
@@ -15,7 +15,7 @@ local socket_counter = 0
 local sockets = {}
 local function new_socket()
   socket_counter = socket_counter + 1
-  local path = ("/tmp/tasksd-nvim-repeat-%d-%d.sock"):format(vim.uv.os_getpid(), socket_counter)
+  local path = ("/tmp/sivka-repeat-%d-%d.sock"):format(vim.uv.os_getpid(), socket_counter)
   table.insert(sockets, path)
   vim.fn.delete(path)
   return path
@@ -66,7 +66,7 @@ end
 
 ---Point the plugin at a daemon of this case's own, and at a picker that only
 ---records what it is asked to open.
----@return tasksd.picker.Spec[] specs
+---@return sivka.picker.Spec[] specs
 local function use_own_daemon()
   local socket = new_socket()
   local specs = {}
@@ -216,7 +216,7 @@ T["impl()"]["refuses while the last task is still running"] = function()
     wait_for(msgs, 2)
 
     eq(msgs[2].level, vim.log.levels.WARN)
-    eq(msgs[2].msg, ("task %d is still running; `:Tasksd! repeat_task` starts another"):format(id))
+    eq(msgs[2].msg, ("task %d is still running; `:Sivka! repeat_task` starts another"):format(id))
   end)
 
   -- One start, one refusal, and nothing else.

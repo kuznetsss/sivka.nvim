@@ -2,12 +2,12 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local auto = require("tasksd.install.auto")
-local cargo = require("tasksd.install.cargo")
-local client = require("tasksd.client")
-local github = require("tasksd.install.github")
-local install = require("tasksd.install")
-local pin = require("tasksd.install.pin")
+local auto = require("sivka.install.auto")
+local cargo = require("sivka.install.cargo")
+local client = require("sivka.client")
+local github = require("sivka.install.github")
+local install = require("sivka.install")
+local pin = require("sivka.install.pin")
 
 --------------------------------------------------------------------------------
 -- Helpers
@@ -76,7 +76,7 @@ end
 
 ---Run `fn` with `method` temporarily registered.
 ---@param name string
----@param method tasksd.InstallMethod
+---@param method sivka.InstallMethod
 local function with_method(name, method, fn)
   install.methods[name] = method
   local ok, err = pcall(fn)
@@ -88,7 +88,7 @@ end
 
 ---A method that does nothing but whatever `install` does.
 ---@param install_fn fun(done: fun(ok: boolean, err: string|nil), report: fun(msg: string))
----@return tasksd.InstallMethod
+---@return sivka.InstallMethod
 local function method_installing(install_fn)
   return { desc = "test method", install = install_fn }
 end

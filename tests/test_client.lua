@@ -2,10 +2,10 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local client = require("tasksd.client")
-local config = require("tasksd.config")
-local install = require("tasksd.install")
-local pin = require("tasksd.install.pin")
+local client = require("sivka.client")
+local config = require("sivka.config")
+local install = require("sivka.install")
+local pin = require("sivka.install.pin")
 
 local TASKSD = os.getenv("TASKSD_BIN")
 
@@ -39,13 +39,13 @@ local socket_counter = 0
 local sockets = {}
 local function new_socket()
   socket_counter = socket_counter + 1
-  local path = ("/tmp/tasksd-nvim-test-%d-%d.sock"):format(vim.uv.os_getpid(), socket_counter)
+  local path = ("/tmp/sivka-test-%d-%d.sock"):format(vim.uv.os_getpid(), socket_counter)
   table.insert(sockets, path)
   vim.fn.delete(path)
   return path
 end
 
----@return tasksd.Client|nil, string|nil
+---@return sivka.Client|nil, string|nil
 local function connect_sync(socket)
   local done, result, err = false, nil, nil
   client.connect(socket, function(c, e)
@@ -61,7 +61,7 @@ local function connect_sync(socket)
 end
 
 ---Fails with the underlying error rather than a nil-index traceback.
----@return tasksd.Client
+---@return sivka.Client
 local function connect_ok(socket)
   local c, err = connect_sync(socket)
   if not c then
@@ -188,7 +188,7 @@ end
 T["on()"] = new_set()
 
 ---Start a task that exits at once, so a `task.exit` follows immediately.
----@param c tasksd.Client
+---@param c sivka.Client
 local function start_quick_task(c)
   eq(
     c:request("task.start", {
@@ -453,7 +453,7 @@ local function get_sync(socket)
   return result, err
 end
 
----@return tasksd.Client
+---@return sivka.Client
 local function get_ok(socket)
   local c, err = get_sync(socket)
   if not c then

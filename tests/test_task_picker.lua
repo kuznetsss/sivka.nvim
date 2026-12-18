@@ -2,9 +2,9 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local config = require("tasksd.config")
-local log = require("tasksd.log")
-local task_picker = require("tasksd.task_picker")
+local config = require("sivka.config")
+local log = require("sivka.log")
+local task_picker = require("sivka.task_picker")
 
 ---Run `fn` with every user-facing message captured.
 ---@param fn fun(messages: tests.Message[])
@@ -28,7 +28,7 @@ local function with_capture(fn)
 end
 
 ---Point the plugin at a picker that only records the spec it was handed.
----@return fun(): tasksd.picker.Spec|nil opened
+---@return fun(): sivka.picker.Spec|nil opened
 local function capture_picker()
   local opened
   config.setup({
@@ -42,8 +42,8 @@ local function capture_picker()
 end
 
 ---@param id integer
----@param state tasksd.TaskState
----@return tasksd.TaskEntry
+---@param state sivka.TaskState
+---@return sivka.TaskEntry
 local function entry(id, state)
   return {
     id = id,
@@ -98,10 +98,10 @@ T["rows()"]["puts the id, state, command and directory in columns"] = function()
   local rows = task_picker.rows({ entry(3, "running") })
   eq(#rows, 1)
   eq(rows[1].columns, {
-    { text = "3", hl = "TasksdTaskId", align = "right" },
-    { text = "running", hl = "TasksdTaskRunning" },
-    { text = "sleep 60", hl = "TasksdTaskCommand" },
-    { text = "/tmp", hl = "TasksdTaskDir" },
+    { text = "3", hl = "SivkaTaskId", align = "right" },
+    { text = "running", hl = "SivkaTaskRunning" },
+    { text = "sleep 60", hl = "SivkaTaskCommand" },
+    { text = "/tmp", hl = "SivkaTaskDir" },
   })
 end
 

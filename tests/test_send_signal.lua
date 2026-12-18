@@ -2,12 +2,12 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local client = require("tasksd.client")
-local config = require("tasksd.config")
-local last = require("tasksd.last")
-local log = require("tasksd.log")
-local send_signal = require("tasksd.command.send_signal")
-local start_task = require("tasksd.command.start_task")
+local client = require("sivka.client")
+local config = require("sivka.config")
+local last = require("sivka.last")
+local log = require("sivka.log")
+local send_signal = require("sivka.command.send_signal")
+local start_task = require("sivka.command.start_task")
 
 local TASKSD = os.getenv("TASKSD_BIN")
 
@@ -15,7 +15,7 @@ local socket_counter = 0
 local sockets = {}
 local function new_socket()
   socket_counter = socket_counter + 1
-  local path = ("/tmp/tasksd-nvim-signal-%d-%d.sock"):format(vim.uv.os_getpid(), socket_counter)
+  local path = ("/tmp/sivka-signal-%d-%d.sock"):format(vim.uv.os_getpid(), socket_counter)
   table.insert(sockets, path)
   vim.fn.delete(path)
   return path
@@ -68,7 +68,7 @@ end
 ---Point the plugin at a daemon of this case's own, and at a picker that only
 ---records what it is asked to open. Both questions this command asks go
 ---through the same recorder, so the table is a list.
----@return tasksd.picker.Spec[] specs
+---@return sivka.picker.Spec[] specs
 local function use_own_daemon()
   local socket = new_socket()
   local specs = {}
@@ -87,7 +87,7 @@ local function use_own_daemon()
 end
 
 ---@param id integer
----@return tasksd.TaskEntry
+---@return sivka.TaskEntry
 local function entry(id)
   return {
     id = id,
@@ -241,7 +241,7 @@ end
 T["run()"] = new_set()
 
 ---Run `fn` with `send` replaced by a recorder, so nothing here reaches a daemon.
----@param fn fun(sent: tasksd.command.SignalTarget[])
+---@param fn fun(sent: sivka.command.SignalTarget[])
 local function with_stubbed_send(fn)
   local original = send_signal.send
   local sent = {}
@@ -276,7 +276,7 @@ end
 -- The command line and the Lua call are the same request written two ways.
 T["run()"]["matches the command line"] = function()
   with_stubbed_send(function(sent)
-    vim.cmd("Tasksd send_signal task_id=3 signal=KILL")
+    vim.cmd("Sivka send_signal task_id=3 signal=KILL")
     send_signal.run({ task_id = 3, signal = "KILL" })
     eq(#sent, 2)
     eq(sent[1], sent[2])
@@ -290,14 +290,14 @@ end
 ---`resolve` only ever reads `last` off a connection, which compares it by
 ---identity and keys it by socket path.
 ---@param socket_path string
----@return tasksd.Client
+---@return sivka.Client
 local function fake_client(socket_path)
   local c = { socket_path = socket_path }
-  ---@cast c tasksd.Client
+  ---@cast c sivka.Client
   return c
 end
 
----@type tasksd.TaskStartParams
+---@type sivka.TaskStartParams
 local STARTED = {
   executable = "sleep",
   args = { "60" },
@@ -378,7 +378,7 @@ T["complete()"]["filters `last` by prefix"] = function()
 end
 
 T["complete()"]["is reachable from the command line"] = function()
-  eq(vim.fn.getcompletion("Tasksd send_signal ", "cmdline"), { "signal=", "task_id=" })
+  eq(vim.fn.getcompletion("Sivka send_signal ", "cmdline"), { "signal=", "task_id=" })
 end
 
 --------------------------------------------------------------------------------

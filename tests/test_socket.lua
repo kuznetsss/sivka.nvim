@@ -2,8 +2,8 @@ local MiniTest = require("mini.test")
 local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
-local config = require("tasksd.config")
-local socket = require("tasksd.socket")
+local config = require("sivka.config")
+local socket = require("sivka.socket")
 
 local SCHEMES = { "global", "nvim_instance", "pwd", "project" }
 
@@ -39,7 +39,7 @@ T["path()"]["defaults to one daemon per project"] = function()
 end
 
 T["path()"]["puts every built-in scheme under stdpath('state')"] = function()
-  local dir = vim.fs.joinpath(vim.fn.stdpath("state"), "tasksd")
+  local dir = vim.fs.joinpath(vim.fn.stdpath("state"), "sivka")
   for _, scheme in ipairs(SCHEMES) do
     config.setup({ daemon = { socket = scheme } })
     eq(vim.fs.dirname(socket.path()), dir)

@@ -49,7 +49,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ env.TASKSD_BIN }}
-          key: tasksd-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lua/tasksd/install/pin.lua') }}
+          key: tasksd-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lua/sivka/install/pin.lua') }}
 
       - name: Select a Rust toolchain
         if: runner.os == 'macOS'

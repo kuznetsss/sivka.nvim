@@ -1,4 +1,4 @@
-# tasksd-client.nvim
+# sivka.nvim
 
 A Neovim client for [tasksd](https://github.com/kuznetsss/tasksd), a daemon that
 spawns and supervises processes on your behalf.
@@ -14,7 +14,7 @@ start tasks, watch their output, signal them, and feed their stdin.
 What that buys you in practice:
 
 - **Tasks outlive the editor.** Start a dev server, quit Neovim, come back, and
-  `:Tasksd list_tasks` still shows it running with its output intact.
+  `:Sivka list_tasks` still shows it running with its output intact.
 - **Output is streamed, not polled.** The daemon pushes `task.output`
   notifications; a window subscribes while it is open and unsubscribes when you
   close it, so nothing is sent that nobody is reading.
@@ -32,7 +32,7 @@ What that buys you in practice:
   It may work with an older Neovim but not guaranteed.
 - **Linux or macOS.** tasksd talks over a unix socket; Windows is not
   supported.
-- **A tasksd binary**, version `0.2.0` or newer. `:Tasksd install` can fetch or
+- **A tasksd binary**, version `0.2.0` or newer. `:Sivka install` can fetch or
   build one for you — see [Installing the daemon](#installing-the-daemon).
 
 Optional:
@@ -46,7 +46,7 @@ Optional:
 
 ## Installation
 
-The plugin registers `:Tasksd` from `plugin/tasksd.lua` at startup and loads
+The plugin registers `:Sivka` from `plugin/sivka.lua` at startup and loads
 everything else lazily on first use, so `setup()` is optional: leaving it out
 gets you the defaults.
 
@@ -54,9 +54,9 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
 {
-  "kuznetsss/tasksd-client.nvim",
-  cmd = "Tasksd",
-  ---@module "tasksd"
+  "kuznetsss/sivka.nvim",
+  cmd = "Sivka",
+  ---@module "sivka"
   opts = {
     -- see Configuration below; {} is a fine starting point
   },
@@ -67,27 +67,27 @@ With [mini.deps](https://github.com/nvim-mini/mini.nvim):
 
 ```lua
 local add = MiniDeps.add
-add("kuznetsss/tasksd-client.nvim")
-require("tasksd").setup({})
+add("kuznetsss/sivka.nvim")
+require("sivka").setup({})
 ```
 
 Any other manager works the same way: put the directory on the `runtimepath`
-and, if you want to change anything, call `require("tasksd").setup(opts)`.
+and, if you want to change anything, call `require("sivka").setup(opts)`.
 
 ### Installing the daemon
 
 The plugin does not ship the daemon. Run:
 
 ```vim
-:Tasksd install
+:Sivka install
 ```
 
 This obtains the exact tasksd release this client is pinned to (see
-`lua/tasksd/install/pin.lua`) and puts it in
-`stdpath("data")/tasksd/bin/tasksd` — deliberately outside the plugin
+`lua/sivka/install/pin.lua`) and puts it in
+`stdpath("data")/sivka/bin/tasksd` — deliberately outside the plugin
 directory, so updating the plugin does not wipe it.
 
-Three methods are available, and `:Tasksd install method=<name>` picks one
+Three methods are available, and `:Sivka install method=<name>` picks one
 explicitly:
 
 | Method   | What it does | Needs |
@@ -99,14 +99,14 @@ explicitly:
 Prebuilt binaries currently exist for Linux `x86_64` and `aarch64` only, so on
 macOS `auto` falls through to the source build.
 
-`:Tasksd install` refuses to do anything when a usable tasksd is already
-reachable — including one you supplied through `daemon.path`. `:Tasksd!
+`:Sivka install` refuses to do anything when a usable tasksd is already
+reachable — including one you supplied through `daemon.path`. `:Sivka!
 install` (with the bang) installs over it anyway.
 
 Already have a tasksd? Point at it and skip the install entirely:
 
 ```lua
-require("tasksd").setup({ daemon = { path = "~/.cargo/bin/tasksd" } })
+require("sivka").setup({ daemon = { path = "~/.cargo/bin/tasksd" } })
 ```
 
 Installing is asynchronous, and the command reports only by notifying. To
@@ -114,7 +114,7 @@ bootstrap one from a script — a dotfiles setup, or CI — pass `on_done`, whic
 is called on every outcome, the refusal above included:
 
 ```lua
-require("tasksd").install({
+require("sivka").install({
   on_done = function(ok, err)
     vim.print(ok and "ready" or err)
   end,
@@ -124,7 +124,7 @@ require("tasksd").install({
 ### Checking the setup
 
 ```vim
-:checkhealth tasksd
+:checkhealth sivka
 ```
 
 reports which binary would be launched and where it came from (`daemon.path`,
@@ -136,45 +136,45 @@ the client's minimum, and which socket path this Neovim resolves to.
 Everything is one command with subcommands, and every subcommand completes:
 
 ```vim
-:Tasksd <Tab>
+:Sivka <Tab>
 ```
 
 | Command | Lua | Purpose |
 | ------- | --- | ------- |
-| `:Tasksd start_task [command=<argv>]` | `start_task(opts)` | Start a task, or open a form to describe one |
-| `:Tasksd[!] output [task_id=<id>] [position=<where>]` | `output(opts)` | Show or hide a task's output |
-| `:Tasksd[!] repeat_task` | `repeat_task(opts)` | Start the last task again, unless it is still running |
-| `:Tasksd list_tasks [filter=<all\|running\|finished>]` | `list_tasks(opts)` | Browse tasks, open the chosen one's output |
-| `:Tasksd send_signal [task_id=<id\|last>] [signal=<name\|number>]` | `send_signal(opts)` | Signal a task |
-| `:Tasksd send_input [task_id=<id>] [input=<text>]` | `send_input(opts)` | Write a line to a task's stdin |
-| `:Tasksd[!] install [method=<auto\|github\|cargo>]` | `install(opts)` | Obtain a tasksd binary |
-| `:Tasksd shutdown` | `shutdown()` | Stop the daemon |
+| `:Sivka start_task [command=<argv>]` | `start_task(opts)` | Start a task, or open a form to describe one |
+| `:Sivka[!] output [task_id=<id>] [position=<where>]` | `output(opts)` | Show or hide a task's output |
+| `:Sivka[!] repeat_task` | `repeat_task(opts)` | Start the last task again, unless it is still running |
+| `:Sivka list_tasks [filter=<all\|running\|finished>]` | `list_tasks(opts)` | Browse tasks, open the chosen one's output |
+| `:Sivka send_signal [task_id=<id\|last>] [signal=<name\|number>]` | `send_signal(opts)` | Signal a task |
+| `:Sivka send_input [task_id=<id>] [input=<text>]` | `send_input(opts)` | Write a line to a task's stdin |
+| `:Sivka[!] install [method=<auto\|github\|cargo>]` | `install(opts)` | Obtain a tasksd binary |
+| `:Sivka shutdown` | `shutdown()` | Stop the daemon |
 
 ### The Lua API
 
-Every subcommand is also a function on `require("tasksd")`, taking the same
+Every subcommand is also a function on `require("sivka")`, taking the same
 arguments as a table. Each `key=value` is a table key, and the bang is `force`:
 
 ```lua
-local tasksd = require("tasksd")
+local sivka = require("sivka")
 
-tasksd.start_task({ command = "cargo test", show_output = true })
-tasksd.output({ task_id = 3, position = "right", force = true })
-tasksd.send_signal({ task_id = "last", signal = "KILL" })
-tasksd.repeat_task({ force = true })
+sivka.start_task({ command = "cargo test", show_output = true })
+sivka.output({ task_id = 3, position = "right", force = true })
+sivka.send_signal({ task_id = "last", signal = "KILL" })
+sivka.repeat_task({ force = true })
 ```
 
 Which is the same as:
 
 ```vim
-:Tasksd start_task show_output=true command=cargo test
-:Tasksd! output task_id=3 position=right
-:Tasksd send_signal task_id=last signal=KILL
-:Tasksd! repeat_task
+:Sivka start_task show_output=true command=cargo test
+:Sivka! output task_id=3 position=right
+:Sivka send_signal task_id=last signal=KILL
+:Sivka! repeat_task
 ```
 
 Calling one with no arguments asks for whatever it needs, exactly as the bare
-command does: `tasksd.start_task()` opens the form, `tasksd.send_signal()`
+command does: `sivka.start_task()` opens the form, `sivka.send_signal()`
 opens the task picker.
 
 You never have to start the daemon yourself. The first subcommand that needs it
@@ -184,7 +184,7 @@ completes the handshake, and then does what you asked.
 ### Starting a task
 
 ```vim
-:Tasksd start_task
+:Sivka start_task
 ```
 
 opens a small floating form:
@@ -242,16 +242,16 @@ window you are in.
 ### Starting the last task again
 
 ```vim
-:Tasksd repeat_task     " start the last task again, unless it is still running
-:Tasksd! repeat_task    " start it again regardless
+:Sivka repeat_task     " start the last task again, unless it is still running
+:Sivka! repeat_task    " start it again regardless
 ```
 
 The last task is the one this Neovim most recently started on the daemon it is
-talking to. `:Tasksd repeat_task` asks the daemon for its listing first and refuses
+talking to. `:Sivka repeat_task` asks the daemon for its listing first and refuses
 while that task is still running, which makes a safe one-key rebuild:
 
 ```lua
-vim.keymap.set("n", "<F6>", "<Cmd>Tasksd repeat_task<CR>")
+vim.keymap.set("n", "<F6>", "<Cmd>Sivka repeat_task<CR>")
 ```
 
 It runs the same argv in the same directory, so a command that needed a shell
@@ -270,7 +270,7 @@ whole editor, not just the file you are looking at, since when the start-task
 form is open the buffer you are looking at is the form:
 
 ```lua
-require("tasksd").setup({ auto_save = true })
+require("sivka").setup({ auto_save = true })
 ```
 
 Unmodified buffers are left alone, so nothing is rebuilt for a timestamp that
@@ -281,10 +281,10 @@ anything — `send_input`, `send_signal`, `output` — ignore the option.
 ### Watching output
 
 ```vim
-:Tasksd output              " toggle: reopen the last task, or hide the window
-:Tasksd output task_id=3    " show task 3
-:Tasksd output position=float
-:Tasksd! output             " put the window back where the config says
+:Sivka output              " toggle: reopen the last task, or hide the window
+:Sivka output task_id=3    " show task 3
+:Sivka output position=float
+:Sivka! output             " put the window back where the config says
 ```
 
 With no arguments this toggles the window, reopening whichever task it last
@@ -293,10 +293,10 @@ showed. If it has never shown one, it asks with the task picker.
 The window is a single, reusable panel:
 
 - **It remembers where you put it.** Move or resize it and the next open
-  reproduces that placement. `:Tasksd! output` discards it and falls back to
+  reproduces that placement. `:Sivka! output` discards it and falls back to
   `output.position` / `output.size`.
 - **A `position=` moves rather than closes.** Saying where the window goes is
-  not the same as saying whether it is open, so `:Tasksd output position=right`
+  not the same as saying whether it is open, so `:Sivka output position=right`
   on an open window relocates it.
 - **Closing it ends the subscription.** The window's lifetime *is* the
   subscription's: closing sends `task.unsubscribe` and drops the buffer, so the
@@ -307,8 +307,8 @@ The window is a single, reusable panel:
 - **It is bounded.** `output.max_lines` rows are kept; older ones fall off the
   top.
 
-The buffer is a scratch buffer named `tasksd://task/<id>` with filetype
-`tasksd-output`, which is what to key your own highlights or autocommands on.
+The buffer is a scratch buffer named `sivka://task/<id>` with filetype
+`sivka-output`, which is what to key your own highlights or autocommands on.
 
 Two placeholder lines can appear in it. Output is addressed by the line number
 the daemon assigned, not by where the text happens to sit, so a gap can be
@@ -329,9 +329,9 @@ rather than showing output, since a finished task has nothing to subscribe to.
 ### Listing tasks
 
 ```vim
-:Tasksd list_tasks
-:Tasksd list_tasks filter=running
-:Tasksd list_tasks filter=finished
+:Sivka list_tasks
+:Sivka list_tasks filter=running
+:Sivka list_tasks filter=finished
 ```
 
 opens a picker of the daemon's tasks — id, state, command line, working
@@ -350,19 +350,19 @@ An empty result is reported as a message rather than an empty picker, so
 ### Signalling a task
 
 ```vim
-:Tasksd send_signal                          " pick a task, then a signal
-:Tasksd send_signal task_id=3                " defaults to TERM
-:Tasksd send_signal task_id=3 signal=KILL
-:Tasksd send_signal task_id=3 signal=9
-:Tasksd send_signal signal=INT               " pick which task, send SIGINT
-:Tasksd send_signal task_id=last signal=KILL " the last task started from here
+:Sivka send_signal                          " pick a task, then a signal
+:Sivka send_signal task_id=3                " defaults to TERM
+:Sivka send_signal task_id=3 signal=KILL
+:Sivka send_signal task_id=3 signal=9
+:Sivka send_signal signal=INT               " pick which task, send SIGINT
+:Sivka send_signal task_id=last signal=KILL " the last task started from here
 ```
 
 `task_id=last` is the task this Neovim most recently started on the daemon it
 is talking to, which makes a one-key "stop what I just ran" mapping:
 
 ```lua
-vim.keymap.set("n", "<F7>", "<Cmd>Tasksd send_signal task_id=last signal=KILL<CR>")
+vim.keymap.set("n", "<F7>", "<Cmd>Sivka send_signal task_id=last signal=KILL<CR>")
 ```
 
 Each daemon has its own last task, so with the default `daemon.socket =
@@ -385,9 +385,9 @@ untouched picker does the common thing.
 ### Sending input
 
 ```vim
-:Tasksd send_input                                " pick a task, then type
-:Tasksd send_input task_id=3                      " type the input
-:Tasksd send_input task_id=3 input=yes
+:Sivka send_input                                " pick a task, then type
+:Sivka send_input task_id=3                      " type the input
+:Sivka send_input task_id=3 input=yes
 ```
 
 A newline is appended unless the text already ends in one — a task blocked on
@@ -404,7 +404,7 @@ Only running tasks are offered — the daemon rejects input to a finished one.
 ### Shutting the daemon down
 
 ```vim
-:Tasksd shutdown
+:Sivka shutdown
 ```
 
 asks tasksd to terminate every task and disconnect every client. This is **not
@@ -418,7 +418,7 @@ defaults, so partial tables are fine. A list — `shell.syntax` — replaces the
 default rather than merging into it. Here is the whole default table:
 
 ```lua
-require("tasksd").setup({
+require("sivka").setup({
   daemon = {
     -- Path to a tasksd binary of your own. Empty means: use the one this
     -- plugin installed, else whatever `tasksd` is on $PATH.
@@ -465,7 +465,7 @@ require("tasksd").setup({
 A unix socket is just a file, so "one daemon per X" is entirely a question of
 how X maps to a path: two Neovims that compute the same path share a daemon,
 two that compute different paths each get their own. Sockets live under
-`stdpath("state")/tasksd/`.
+`stdpath("state")/sivka/`.
 
 | Value | Meaning |
 | ----- | ------- |
@@ -485,10 +485,10 @@ a fixed buffer and would otherwise bind to a silently truncated name.
 
 ```lua
 -- a daemon per git worktree
-require("tasksd").setup({
+require("sivka").setup({
   daemon = {
     socket = function()
-      local dir = vim.fs.joinpath(vim.fn.stdpath("state"), "tasksd")
+      local dir = vim.fs.joinpath(vim.fn.stdpath("state"), "sivka")
       vim.fn.mkdir(dir, "p")
       local root = vim.fs.root(vim.fn.getcwd(-1), ".git") or vim.fn.getcwd(-1)
       return vim.fs.joinpath(dir, vim.fn.sha256(root):sub(1, 12) .. ".sock")
@@ -516,7 +516,7 @@ output = { position = "float", size = { width = "80%", height = 20 } }
 ```
 
 These are the *defaults* for the window. Once you have moved or resized it, the
-remembered placement wins until `:Tasksd! output` resets it.
+remembered placement wins until `:Sivka! output` resets it.
 
 ### `picker`
 
@@ -544,28 +544,28 @@ form = { keys = { next_field = "<C-n>", prev_field = "<C-p>", cancel = "" } }
 
 ## Highlights
 
-Everything the plugin draws goes through a `Tasksd*` highlight group, each
+Everything the plugin draws goes through a `Sivka*` highlight group, each
 falling back to something your colorscheme already defines:
 
 | Group | Default | Where |
 | ----- | ------- | ----- |
-| `TasksdNormal` | `Normal`, shaded | Output panel, when it is a split |
-| `TasksdNormalFloat` | `NormalFloat` | Output panel and start-task form, when floating |
-| `TasksdBorder` | `FloatBorder` | Border of either float |
-| `TasksdTitle` | `FloatTitle` | Title in that border |
-| `TasksdFormLabel` | `Title` | Field labels in the form |
-| `TasksdFormToggleOn` | `DiagnosticOk` | A ticked `[x]` box |
-| `TasksdFormToggleOff` | `Comment` | An empty `[ ]` box |
-| `TasksdTaskId` | `Number` | Task id in a picker |
-| `TasksdTaskRunning` | `DiagnosticOk` | State of a running task |
-| `TasksdTaskFinished` | `Comment` | State of a finished task |
-| `TasksdTaskCommand` | *(none)* | The command line in a picker |
-| `TasksdTaskDir` | `Directory` | The working directory in a picker |
-| `TasksdOutputNote` | `Comment` | A `[...]` line the plugin wrote into the output |
-| `TasksdOutputExit` | `DiagnosticOk` | `[task 7 finished]` |
-| `TasksdOutputExitFailed` | `DiagnosticError` | A non-zero exit or a signal |
-| `TasksdOutputLoading` | `Comment` | `<loading output>`, a gap being fetched |
-| `TasksdOutputLost` | `DiagnosticWarn` | `<output lost>`, a gap past recall |
+| `SivkaNormal` | `Normal`, shaded | Output panel, when it is a split |
+| `SivkaNormalFloat` | `NormalFloat` | Output panel and start-task form, when floating |
+| `SivkaBorder` | `FloatBorder` | Border of either float |
+| `SivkaTitle` | `FloatTitle` | Title in that border |
+| `SivkaFormLabel` | `Title` | Field labels in the form |
+| `SivkaFormToggleOn` | `DiagnosticOk` | A ticked `[x]` box |
+| `SivkaFormToggleOff` | `Comment` | An empty `[ ]` box |
+| `SivkaTaskId` | `Number` | Task id in a picker |
+| `SivkaTaskRunning` | `DiagnosticOk` | State of a running task |
+| `SivkaTaskFinished` | `Comment` | State of a finished task |
+| `SivkaTaskCommand` | *(none)* | The command line in a picker |
+| `SivkaTaskDir` | `Directory` | The working directory in a picker |
+| `SivkaOutputNote` | `Comment` | A `[...]` line the plugin wrote into the output |
+| `SivkaOutputExit` | `DiagnosticOk` | `[task 7 finished]` |
+| `SivkaOutputExitFailed` | `DiagnosticError` | A non-zero exit or a signal |
+| `SivkaOutputLoading` | `Comment` | `<loading output>`, a gap being fetched |
+| `SivkaOutputLost` | `DiagnosticWarn` | `<output lost>`, a gap past recall |
 
 A task's own output is never highlighted — it is the task's text, and this
 plugin has no business colouring it.
@@ -575,14 +575,14 @@ set with `default`, so yours wins, whether it comes from your config or from a
 colorscheme:
 
 ```lua
-vim.api.nvim_set_hl(0, "TasksdOutputExitFailed", { fg = "#ff5f5f", bold = true })
-vim.api.nvim_set_hl(0, "TasksdTaskDir", { link = "Comment" })
+vim.api.nvim_set_hl(0, "SivkaOutputExitFailed", { fg = "#ff5f5f", bold = true })
+vim.api.nvim_set_hl(0, "SivkaTaskDir", { link = "Comment" })
 ```
 
 ### Shading
 
 A split has the editor's own background, which leaves the output panel hard to
-tell from a file. `TasksdNormal` is therefore not a plain link: its default is
+tell from a file. `SivkaNormal` is therefore not a plain link: its default is
 your colorscheme's `Normal` darkened by 30%, so the panel reads as a panel. A
 float is left alone — `NormalFloat` already sets it apart.
 
@@ -592,7 +592,7 @@ output = { shade = true }  -- false for none, or "50%" for an amount of your own
 
 The shade is recomputed whenever you change colorscheme, and is skipped
 altogether when `Normal` has no background of its own, so a transparent
-colorscheme stays transparent. Defining `TasksdNormal` yourself overrides it,
+colorscheme stays transparent. Defining `SivkaNormal` yourself overrides it,
 shading and all.
 
 ## How it works
@@ -626,7 +626,7 @@ just nvim    # Neovim with only this plugin on the runtimepath
 ```
 
 The suite needs a real tasksd binary: it uses `TASKSD_BIN` when that is set,
-and otherwise falls back to the one `:Tasksd install` puts in place. If neither
+and otherwise falls back to the one `:Sivka install` puts in place. If neither
 runs it refuses to start, so a run never quietly skips the integration tests.
 
 ## Roadmap
