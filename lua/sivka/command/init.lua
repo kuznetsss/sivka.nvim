@@ -12,16 +12,7 @@ local M = {}
 ---@field complete? fun(arg_lead: string): string[] Optional completion for this subcommand's own arguments.
 
 ---@type table<string, sivka.Subcommand>
-M.subcommands = {
-  install = require("sivka.command.install"),
-  list_tasks = require("sivka.command.list_tasks"),
-  output = require("sivka.command.output"),
-  repeat_task = require("sivka.command.repeat_task"),
-  send_input = require("sivka.command.send_input"),
-  send_signal = require("sivka.command.send_signal"),
-  shutdown = require("sivka.command.shutdown"),
-  start_task = require("sivka.command.start_task"),
-}
+M.subcommands = {}
 
 ---Older spellings that still dispatch, but are not offered or listed. `repeat`
 ---cannot be the canonical name: `require("sivka").repeat()` is a syntax error,

@@ -8,7 +8,7 @@
   "workspace": {
     "library": ["$VIMRUNTIME/lua", "${3rd}/luv/library"],
     "checkThirdParty": false,
-    "ignoreDir": [".build", ".direnv", ".git", ".jj"]
+    "ignoreDir": [".build", ".direnv", ".git", ".jj", "parked"]
   },
   "diagnostics": {
     "globals": ["vim"],

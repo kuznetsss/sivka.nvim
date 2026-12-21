@@ -15,43 +15,4 @@ M.setup = function(opts)
   config.setup(opts)
 end
 
----@param opts sivka.command.install.Opts|nil
-M.install = function(opts)
-  require("sivka.command.install").run(opts)
-end
-
----@param opts sivka.command.list_tasks.Opts|nil
-M.list_tasks = function(opts)
-  require("sivka.command.list_tasks").run(opts)
-end
-
----@param opts sivka.command.output.Opts|nil
-M.output = function(opts)
-  require("sivka.command.output").run(opts)
-end
-
----@param opts sivka.command.repeat_task.Opts|nil
-M.repeat_task = function(opts)
-  require("sivka.command.repeat_task").run(opts)
-end
-
----@param opts sivka.command.send_input.Opts|nil
-M.send_input = function(opts)
-  require("sivka.command.send_input").run(opts)
-end
-
----@param opts sivka.command.send_signal.Opts|nil
-M.send_signal = function(opts)
-  require("sivka.command.send_signal").run(opts)
-end
-
-M.shutdown = function()
-  require("sivka.command.shutdown").run()
-end
-
----@param opts sivka.command.start_task.Opts|nil
-M.start_task = function(opts)
-  require("sivka.command.start_task").run(opts)
-end
-
 return M
