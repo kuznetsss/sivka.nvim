@@ -11,13 +11,36 @@ local CLIENT_VERSION = "0.2.0"
 -- `hello` at once; this only has to cover a very slow machine.
 local HELLO_TIMEOUT_MS = 5000
 
----Not a sivka code: JSON-RPC leaves -32000 to -32099 to the implementation.
-M.CONNECTION_CLOSED = -32000
+---Codes a `sivka.RpcError` can carry.
+M.errors = {
+  INVALID_WORKING_DIR = 1,
+  -- Reserved: sivka 0.3.0 runs tasks on pipes and never returns it.
+  PTY_FAILED = 2,
+  SPAWN_FAILED = 3,
+  WRITE_FAILED = 4,
+  EXITED = 5,
+  SIGNAL_FAILED = 6,
+  NOT_FOUND = 7,
+  SHUTTING_DOWN = 8,
+  -- Not sivka's: JSON-RPC leaves -32000 to -32099 to the implementation.
+  CONNECTION_CLOSED = -32000,
+}
 
 ---@class sivka.RpcError
 ---@field code integer
 ---@field message string
 ---@field data? any
+
+---@param err sivka.RpcError
+---@return string
+M.describe_error = function(err)
+  -- sivka puts the specifics, such as the OS error, in `data`; `message` alone
+  -- only names the kind of error.
+  if err.data == nil or err.data == vim.NIL then
+    return err.message
+  end
+  return ("%s: %s"):format(err.message, tostring(err.data))
+end
 
 ---@class sivka.Client
 ---@field socket_path string
@@ -38,7 +61,7 @@ end
 ---@return sivka.RpcError
 function Client:closed_error()
   return {
-    code = M.CONNECTION_CLOSED,
+    code = M.errors.CONNECTION_CLOSED,
     message = "connection closed: " .. (self.close_reason or "unknown reason"),
   }
 end
@@ -100,6 +123,11 @@ end
 local function dispatchers(self)
   return {
     notification = function(method, params)
+      -- Recorded now rather than scheduled, so the label does not rely on libuv
+      -- reading the EOF behind it in a later loop iteration.
+      if method == "shutting_down" then
+        self.close_reason = self.close_reason or "daemon shut down"
+      end
       vim.schedule(function()
         -- Over a copy: a listener may detach itself, or another, while it runs.
         for _, listener in ipairs(vim.list_slice(self.listeners[method] or {})) do
@@ -143,7 +171,7 @@ local function hello(self)
     return tostring(result)
   end
   if rpc_err then
-    return "sivka rejected hello: " .. vim.inspect(rpc_err)
+    return "sivka rejected hello: " .. M.describe_error(rpc_err)
   end
 
   -- The only check that covers a daemon somebody else started on the socket.

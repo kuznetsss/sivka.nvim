@@ -191,7 +191,7 @@ T["Client"]["returns the daemon's error"] = function()
   c:disconnect()
 
   eq(result, nil)
-  eq(type((err or {}).code), "number")
+  eq((err or {}).code, client.errors.NOT_FOUND)
 end
 
 T["Client"]["refuses a request on a closed connection"] = function()
@@ -201,7 +201,7 @@ T["Client"]["refuses a request on a closed connection"] = function()
   local result, err = request(c, "task.list")
 
   eq(result, nil)
-  eq(err, { code = client.CONNECTION_CLOSED, message = "connection closed: closed locally" })
+  eq(err, { code = client.errors.CONNECTION_CLOSED, message = "connection closed: closed locally" })
 end
 
 T["Client"]["settles a pending request when the connection drops"] = function()
@@ -217,7 +217,33 @@ T["Client"]["settles a pending request when the connection drops"] = function()
   local result, err = task:wait(5000)
 
   eq(result, nil)
-  eq(err, { code = client.CONNECTION_CLOSED, message = "connection closed: connection lost" })
+  eq(
+    err,
+    { code = client.errors.CONNECTION_CLOSED, message = "connection closed: connection lost" }
+  )
+end
+
+T["Client"]["labels a deliberate daemon shutdown"] = function()
+  local c = connect_ok(new_socket())
+
+  request(c, "shutdown")
+  vim.wait(5000, function()
+    return not c:is_connected()
+  end)
+
+  eq(c.close_reason, "daemon shut down")
+end
+
+T["Client"]["labels a lost connection"] = function()
+  local socket = new_socket()
+  local c = connect_ok(socket)
+
+  vim.system({ "pkill", "-KILL", "-f", socket }):wait()
+  vim.wait(5000, function()
+    return not c:is_connected()
+  end)
+
+  eq(c.close_reason, "connection lost")
 end
 
 T["Client"]["disconnect is idempotent"] = function()
@@ -332,6 +358,33 @@ T["on()"]["runs the listeners behind one that detaches itself"] = function()
   c:disconnect()
 
   eq(seen, { "first", "second" })
+end
+
+T["describe_error()"] = new_set()
+
+T["describe_error()"]["adds data to the message"] = function()
+  eq(
+    client.describe_error({ code = 3, message = "Error starting child process", data = "ENOENT" }),
+    "Error starting child process: ENOENT"
+  )
+end
+
+T["describe_error()"]["is the message alone without data"] = function()
+  eq(client.describe_error({ code = 7, message = "Task not found" }), "Task not found")
+  eq(
+    client.describe_error({ code = 7, message = "Task not found", data = vim.NIL }),
+    "Task not found"
+  )
+end
+
+T["describe_error()"]["matches what sivka sends"] = function()
+  local c = connect_ok(new_socket())
+
+  local _, err = request(c, "task.start", { executable = "/nonexistent/program" })
+  c:disconnect()
+
+  eq((err or {}).code, client.errors.SPAWN_FAILED)
+  expect_contains(client.describe_error(err), "Error starting child process: ")
 end
 
 T["get()"] = new_set()
