@@ -107,6 +107,37 @@ T["bin_path()"]["is bin/sivka inside the root"] = function()
   eq(install.bin_path(), vim.fs.joinpath(install.root(), "bin", "sivka"))
 end
 
+T["is_supported()"] = new_set()
+
+local pinned = assert(vim.version.parse(install.VERSION))
+
+---@param major integer
+---@param minor integer
+---@param patch integer
+local function semver(major, minor, patch)
+  return ("%d.%d.%d"):format(major, minor, patch)
+end
+
+T["is_supported()"]["accepts the pinned version"] = function()
+  eq(install.is_supported(install.VERSION), true)
+end
+
+T["is_supported()"]["accepts a later patch release"] = function()
+  eq(install.is_supported(semver(pinned.major, pinned.minor, pinned.patch + 1)), true)
+end
+
+T["is_supported()"]["refuses the next minor release"] = function()
+  eq(install.is_supported(semver(pinned.major, pinned.minor + 1, 0)), false)
+end
+
+T["is_supported()"]["refuses a pre-release of the pinned version"] = function()
+  eq(install.is_supported(install.VERSION .. "-dev"), false)
+end
+
+T["is_supported()"]["refuses a string that is not a version"] = function()
+  eq(install.is_supported("garbage"), false)
+end
+
 T["version_of()"] = new_set()
 
 T["version_of()"]["reads the version"] = function()

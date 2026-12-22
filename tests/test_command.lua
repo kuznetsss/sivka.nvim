@@ -3,6 +3,7 @@ local new_set = MiniTest.new_set
 local eq = MiniTest.expect.equality
 
 local command = require("sivka.command")
+local config = require("sivka.config")
 
 -- A stand-in subcommand, so these cases cover the registry and not whichever
 -- real subcommands happen to be in it.
@@ -12,6 +13,7 @@ local T = new_set({
   hooks = {
     pre_case = function()
       got = nil
+      config.current = vim.deepcopy(config.default)
       command.subcommands.fake = {
         desc = "A test double",
         impl = function(args, bang)
@@ -202,6 +204,40 @@ T["install"]["takes force from the bang"] = function()
     end)
     eq(ran, true)
   end, install.VERSION)
+end
+
+T["install"]["does not build while daemon.path is set, even forced"] = function()
+  config.setup({ daemon = { path = "/opt/sivka" } })
+  local ran = false
+  with_install(function()
+    ran = true
+    return true, nil
+  end, function(messages)
+    eq({ require("sivka").install({ force = true }):wait(1000) }, { true, nil })
+    eq(ran, false)
+    eq(messages[1].msg:find("nothing to install", 1, true) ~= nil, true)
+  end, install.VERSION)
+end
+
+T["install"]["rejects an unsupported daemon.path"] = function()
+  config.setup({ daemon = { path = "/opt/sivka" } })
+  with_install(succeeding, function(messages)
+    local ok, err = require("sivka").install():wait(1000)
+    eq(ok, false)
+    eq(tostring(err):find("is sivka 0.2.0", 1, true) ~= nil, true)
+    eq(messages[1].level, vim.log.levels.ERROR)
+    eq(messages[1].msg:find("unset daemon.path", 1, true) ~= nil, true)
+  end, "0.2.0")
+end
+
+T["install"]["rejects a daemon.path whose version cannot be read"] = function()
+  config.setup({ daemon = { path = "/opt/sivka" } })
+  with_install(succeeding, function(messages)
+    local ok, err = require("sivka").install():wait(1000)
+    eq(ok, false)
+    eq(tostring(err):find("cannot read its version", 1, true) ~= nil, true)
+    eq(messages[1].level, vim.log.levels.ERROR)
+  end)
 end
 
 T["install"]["rejects arguments"] = function()

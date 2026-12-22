@@ -11,6 +11,7 @@ local config = require("sivka.config")
 ---the form, the installer -- into every launch.
 local M = {}
 
+---@param opts? sivka.Opts
 M.setup = function(opts)
   config.setup(opts)
 end

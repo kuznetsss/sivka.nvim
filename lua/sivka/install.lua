@@ -4,6 +4,14 @@ M.VERSION = "0.3.0"
 
 local VERSION_TIMEOUT_MS = 2000
 
+---Whether a daemon reporting `version` speaks this client's protocol: a patch
+---release of VERSION, but not the next minor, which is breaking under 0.x.
+---@param version string
+---@return boolean
+M.is_supported = function(version)
+  return vim.version.range("^" .. M.VERSION):has(version)
+end
+
 ---The `--root` given to cargo.
 ---@return string
 M.root = function()

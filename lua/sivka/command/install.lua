@@ -1,3 +1,4 @@
+local daemon = require("sivka.daemon")
 local install = require("sivka.install")
 local log = require("sivka.log")
 
@@ -13,11 +14,40 @@ M.desc = "Build the sivka daemon with cargo; ! to rebuild an installed one"
 ---@type vim.async.Task?
 local current
 
+---@param exe string
+---@return boolean ok
+---@return string? err
+local function report_users_binary(exe)
+  local version, err = install.version_of(exe)
+  if not version then
+    err = ("daemon.path %s: cannot read its version: %s"):format(exe, err)
+  elseif not install.is_supported(version) then
+    err = ("daemon.path %s is sivka %s, this client needs ^%s"):format(
+      exe,
+      version,
+      install.VERSION
+    )
+  end
+  if err then
+    log.error(("%s; update it, or unset daemon.path and run `:Sivka install`"):format(err))
+    return false, err
+  end
+
+  log.info(("daemon.path %s is sivka %s; nothing to install"):format(exe, version))
+  return true, nil
+end
+
 ---@async
 ---@param force boolean
 ---@return boolean ok
 ---@return string? err
 local function install_and_report(force)
+  local exe, source = daemon.executable()
+  -- daemon.path wins over our binary, so building one would change nothing.
+  if source == "config" then
+    return report_users_binary(exe)
+  end
+
   if not force and install.version_of(install.bin_path()) == install.VERSION then
     log.info(
       ("sivka %s is already installed at %s; `:Sivka! install` to rebuild"):format(
