@@ -133,6 +133,50 @@ T["argv()"]["ends with -- and the socket path"] = function()
   eq(vim.list_slice(argv, #argv - 1), { "--", "/tmp/x.sock" })
 end
 
+T["argv()"]["passes no tuning flags by default"] = function()
+  local argv = daemon.argv("/tmp/x.sock")
+
+  eq(vim.list_slice(argv, 2), { "--quiet", "--", "/tmp/x.sock" })
+end
+
+T["argv()"]["passes the options that are set as flags"] = function()
+  config.setup({
+    daemon = {
+      thread_number = 2,
+      task_buffer_size = 500,
+      graceful_period = 0,
+      shutdown_period = 600,
+      finished_tasks_capacity = 10,
+    },
+  })
+
+  eq(vim.list_slice(daemon.argv("/tmp/x.sock"), 2), {
+    "--quiet",
+    "--thread-number",
+    "2",
+    "--process-buffer-size",
+    "500",
+    "--graceful-period",
+    "0",
+    "--shutdown-period",
+    "600",
+    "--finished-tasks-capacity",
+    "10",
+    "--",
+    "/tmp/x.sock",
+  })
+end
+
+T["argv()"]["expands ~ in log_file"] = function()
+  config.setup({ daemon = { log_file = "~/sivka.log" } })
+
+  eq(vim.list_slice(daemon.argv("/tmp/x.sock"), 2, 4), {
+    "--quiet",
+    "--log-file",
+    vim.fs.joinpath(vim.env.HOME, "sivka.log"),
+  })
+end
+
 T["argv()"]["keeps a socket path starting with - after --"] = function()
   local argv = daemon.argv("-x.sock")
 
@@ -148,6 +192,25 @@ T["ensure()"]["launches the installed sivka"] = function()
 
   eq({ ok, err }, { true, nil })
   eq((vim.uv.fs_stat(socket) or {}).type, "socket")
+end
+
+-- Catches a flag name sivka does not know, which argv() tests cannot.
+T["ensure()"]["launches sivka with every option set"] = function()
+  local log_file = vim.fn.tempname()
+  table.insert(temps, log_file)
+  config.setup({
+    daemon = {
+      log_file = log_file,
+      thread_number = 2,
+      task_buffer_size = 500,
+      graceful_period = 1,
+      shutdown_period = 600,
+      finished_tasks_capacity = 10,
+    },
+  })
+
+  eq({ ensure(new_socket()) }, { true, nil })
+  eq(vim.uv.fs_stat(log_file) ~= nil, true)
 end
 
 T["ensure()"]["reuses a daemon already listening"] = function()

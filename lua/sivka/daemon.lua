@@ -23,11 +23,31 @@ M.executable = function()
   return install.bin_path(), "installed"
 end
 
+---Config keys passed only when set, so sivka's own defaults apply otherwise.
+local TUNING_FLAGS = {
+  { "thread_number", "--thread-number" },
+  { "task_buffer_size", "--process-buffer-size" },
+  { "graceful_period", "--graceful-period" },
+  { "shutdown_period", "--shutdown-period" },
+  { "finished_tasks_capacity", "--finished-tasks-capacity" },
+}
+
 ---@param socket_path string
 ---@return string[]
 M.argv = function(socket_path)
+  local daemon = config.current.daemon
   -- A detached daemon has no terminal, so console logging would go nowhere.
-  return { M.executable(), "--quiet", "--", socket_path }
+  local argv = { M.executable(), "--quiet" }
+  if daemon.log_file then
+    vim.list_extend(argv, { "--log-file", vim.fs.normalize(daemon.log_file) })
+  end
+  for _, flag in ipairs(TUNING_FLAGS) do
+    local value = daemon[flag[1]]
+    if value ~= nil then
+      vim.list_extend(argv, { flag[2], tostring(value) })
+    end
+  end
+  return vim.list_extend(argv, { "--", socket_path })
 end
 
 ---@return string? err with advice that depends on who supplied the binary.
@@ -98,7 +118,7 @@ M.ensure = function(socket_path)
   local spawned, proc = pcall(
     vim.system,
     M.argv(socket_path),
-    { detach = true, stdout = false, text = true },
+    { detach = config.current.daemon.detached, stdout = false, text = true },
     function(out)
       exited = out
     end
