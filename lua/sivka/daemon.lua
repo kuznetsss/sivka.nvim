@@ -20,4 +20,11 @@ M.executable = function()
   return install.bin_path(), "installed"
 end
 
+---@param socket_path string
+---@return string[]
+M.argv = function(socket_path)
+  -- A detached daemon has no terminal, so console logging would go nowhere.
+  return { M.executable(), "--quiet", "--", socket_path }
+end
+
 return M

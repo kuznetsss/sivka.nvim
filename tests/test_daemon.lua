@@ -52,4 +52,24 @@ T["executable()"]["returns a daemon.path that does not exist"] = function()
   eq(source, "config")
 end
 
+T["argv()"] = new_set()
+
+T["argv()"]["starts with the executable"] = function()
+  config.setup({ daemon = { path = "/opt/sivka/bin/sivka" } })
+
+  eq(daemon.argv("/tmp/x.sock")[1], "/opt/sivka/bin/sivka")
+end
+
+T["argv()"]["ends with -- and the socket path"] = function()
+  local argv = daemon.argv("/tmp/x.sock")
+
+  eq(vim.list_slice(argv, #argv - 1), { "--", "/tmp/x.sock" })
+end
+
+T["argv()"]["keeps a socket path starting with - after --"] = function()
+  local argv = daemon.argv("-x.sock")
+
+  eq(vim.list_slice(argv, #argv - 1), { "--", "-x.sock" })
+end
+
 return T
