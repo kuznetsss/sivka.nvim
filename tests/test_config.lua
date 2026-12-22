@@ -22,7 +22,7 @@ end
 
 T["setup()"]["keeps the daemon defaults when the user gives none"] = function()
   config.setup({})
-  eq(config.current.daemon, { detached = true })
+  eq(config.current.daemon, { socket = "project", detached = true })
 end
 
 T["setup()"]["takes daemon.path"] = function()
@@ -90,6 +90,23 @@ T["setup()"]["rejects a number given as a string"] = function()
     ---@diagnostic disable-next-line: assign-type-mismatch
     config.setup({ daemon = { task_buffer_size = "10000" } })
   end, "opts.daemon.task_buffer_size")
+end
+
+T["setup()"]["takes a socket scheme or function"] = function()
+  local fn = function()
+    return "/tmp/x.sock"
+  end
+  config.setup({ daemon = { socket = "global" } })
+  eq(config.current.daemon.socket, "global")
+  config.setup({ daemon = { socket = fn } })
+  eq(config.current.daemon.socket, fn)
+end
+
+T["setup()"]["rejects an unknown socket scheme"] = function()
+  MiniTest.expect.error(function()
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    config.setup({ daemon = { socket = "session" } })
+  end, "opts.daemon.socket")
 end
 
 return T

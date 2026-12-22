@@ -10,6 +10,7 @@ local M = {}
 ---@field graceful_period? integer Seconds a task gets to exit before it is killed at shutdown.
 ---@field shutdown_period? integer Seconds the daemon idles, with no tasks and no clients, before exiting.
 ---@field finished_tasks_capacity? integer
+---@field socket sivka.SocketScheme|fun(): string Which daemon to talk to.
 
 ---@class sivka.Config
 ---@field daemon sivka.config.Daemon
@@ -23,6 +24,7 @@ local M = {}
 ---@field graceful_period? integer
 ---@field shutdown_period? integer
 ---@field finished_tasks_capacity? integer
+---@field socket? sivka.SocketScheme|fun(): string
 
 ---What `setup` takes: any part of `sivka.Config`.
 ---@class sivka.Opts
@@ -32,8 +34,19 @@ local M = {}
 M.default = {
   daemon = {
     -- path = "~/.cargo/bin/sivka", -- your own sivka; unset uses the one `:Sivka install` builds
+
+    -- Which daemon to talk to:
+    --   "global"        -- one for every Neovim
+    --   "nvim_instance" -- one per Neovim
+    --   "pwd"           -- one per working directory
+    --   "project"       -- one per version control root above it
+    --   function() return "/path/to.sock" end -- your own
+    socket = "project",
+
     detached = true,
+
     -- log_file = "/tmp/sivka.log", -- unset: no log
+
     -- Unset: sivka's own default, shown here.
     -- thread_number = 4,
     -- task_buffer_size = 10000, -- lines
@@ -61,6 +74,10 @@ M.setup = function(opts)
   vim.validate("opts.daemon", opts.daemon, "table", true)
   local daemon = opts.daemon or {}
   vim.validate("opts.daemon.path", daemon.path, "string", true)
+  vim.validate("opts.daemon.socket", daemon.socket, function(value)
+    -- Required here, not at the top: socket.lua requires this module.
+    return type(value) == "function" or require("sivka.socket").is_scheme(value)
+  end, true, '"global", "nvim_instance", "pwd", "project" or a function')
   vim.validate("opts.daemon.detached", daemon.detached, "boolean", true)
   vim.validate("opts.daemon.log_file", daemon.log_file, "string", true)
   for _, key in ipairs({ "thread_number", "shutdown_period" }) do
