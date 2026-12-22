@@ -12,7 +12,9 @@ local M = {}
 ---@field complete? fun(arg_lead: string): string[] Optional completion for this subcommand's own arguments.
 
 ---@type table<string, sivka.Subcommand>
-M.subcommands = {}
+M.subcommands = {
+  install = require("sivka.command.install"),
+}
 
 ---Older spellings that still dispatch, but are not offered or listed. `repeat`
 ---cannot be the canonical name: `require("sivka").repeat()` is a syntax error,

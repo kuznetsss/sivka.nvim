@@ -67,6 +67,149 @@ T["dispatch"]["forwards the remaining arguments and the bang"] = function()
   eq(got, { args = { "foo", "bar" }, bang = true })
 end
 
+T["install"] = new_set()
+
+local install = require("sivka.install")
+
+---Runs `fn` with `install.run` replaced by `run_fn`, `vim.notify` recording
+---into the `messages` it is given, and `installed` as the version already at
+---`bin_path()` (nothing, by default).
+---@param run_fn async fun(): boolean, string?
+---@param fn fun(messages: { msg: string, level: integer }[])
+---@param installed? string
+local function with_install(run_fn, fn, installed)
+  local original_run, original_notify = install.run, vim.notify
+  local original_version_of = install.version_of
+  local messages = {}
+  install.run = run_fn
+  ---@diagnostic disable-next-line: duplicate-set-field
+  install.version_of = function()
+    if installed then
+      return installed, nil
+    end
+    return nil, "not installed"
+  end
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.notify = function(msg, level)
+    table.insert(messages, { msg = msg, level = level })
+  end
+  local ok, err = pcall(fn, messages)
+  install.run, vim.notify = original_run, original_notify
+  install.version_of = original_version_of
+  if not ok then
+    error(err)
+  end
+end
+
+local function succeeding()
+  return true, nil
+end
+
+T["install"]["says it is building, then where it installed"] = function()
+  with_install(succeeding, function(messages)
+    eq({ require("sivka").install():wait(1000) }, { true, nil })
+    eq(#messages, 2)
+    eq(messages[1].msg:find("building sivka", 1, true) ~= nil, true)
+    eq(messages[2].msg:find(install.bin_path(), 1, true) ~= nil, true)
+  end)
+end
+
+T["install"]["reports the failure as an error"] = function()
+  with_install(function()
+    return false, "cargo is not on $PATH"
+  end, function(messages)
+    eq({ require("sivka").install():wait(1000) }, { false, "cargo is not on $PATH" })
+    eq(messages[#messages], {
+      msg = "sivka: install failed: cargo is not on $PATH",
+      level = vim.log.levels.ERROR,
+    })
+  end)
+end
+
+T["install"]["does not start a second install while one runs"] = function()
+  local runs = 0
+  with_install(function()
+    runs = runs + 1
+    vim.async.sleep(50)
+    return true, nil
+  end, function(messages)
+    local first = require("sivka").install()
+    local second = require("sivka").install()
+    first:wait(1000)
+
+    eq(second, first)
+    eq(runs, 1)
+    eq(messages[2].level, vim.log.levels.WARN)
+  end)
+end
+
+T["install"]["runs from the command line"] = function()
+  with_install(succeeding, function(messages)
+    vim.cmd("Sivka install")
+    eq(
+      vim.wait(1000, function()
+        return #messages == 2
+      end),
+      true
+    )
+  end)
+end
+
+T["install"]["skips when the pinned version is already installed"] = function()
+  local ran = false
+  with_install(function()
+    ran = true
+    return true, nil
+  end, function(messages)
+    eq({ require("sivka").install():wait(1000) }, { true, nil })
+    eq(ran, false)
+    eq(messages[1].msg:find("already installed", 1, true) ~= nil, true)
+  end, install.VERSION)
+end
+
+-- 0.3.0-dev is a local build, which semver ranks below 0.3.0.
+T["install"]["builds over any other version"] = function()
+  local ran = false
+  with_install(function()
+    ran = true
+    return true, nil
+  end, function()
+    require("sivka").install():wait(1000)
+    eq(ran, true)
+  end, install.VERSION .. "-dev")
+end
+
+T["install"]["force builds over the pinned version"] = function()
+  local ran = false
+  with_install(function()
+    ran = true
+    return true, nil
+  end, function()
+    require("sivka").install({ force = true }):wait(1000)
+    eq(ran, true)
+  end, install.VERSION)
+end
+
+T["install"]["takes force from the bang"] = function()
+  local ran = false
+  with_install(function()
+    ran = true
+    return true, nil
+  end, function(messages)
+    vim.cmd("Sivka! install")
+    vim.wait(1000, function()
+      return #messages == 2
+    end)
+    eq(ran, true)
+  end, install.VERSION)
+end
+
+T["install"]["rejects arguments"] = function()
+  MiniTest.expect.error(function()
+    vim.cmd("Sivka install now")
+  end, "takes no arguments")
+end
+
 T["lua api"] = new_set()
 
 T["lua api"]["has a function per subcommand"] = function()

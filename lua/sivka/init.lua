@@ -15,4 +15,10 @@ M.setup = function(opts)
   config.setup(opts)
 end
 
+---@param opts? sivka.command.install.Opts
+---@return vim.async.Task
+M.install = function(opts)
+  return require("sivka.command.install").run(opts)
+end
+
 return M
