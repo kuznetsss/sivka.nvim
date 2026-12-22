@@ -94,6 +94,21 @@ local function request(c, method, params)
   end)
 end
 
+---@param socket_path? string
+---@return sivka.Client? client, string? err
+local function get(socket_path)
+  return run(function()
+    return client.get(socket_path)
+  end)
+end
+
+---@param socket_path string
+---@return integer
+local function daemon_count(socket_path)
+  local out = vim.system({ "pgrep", "-f", socket_path }, { text = true }):wait().stdout or ""
+  return #vim.split(vim.trim(out), "\n", { trimempty = true })
+end
+
 ---tostring() so a nil message fails the assertion instead of raising.
 local function expect_contains(text, fragment)
   eq(tostring(text):find(fragment, 1, true) ~= nil, true)
@@ -105,6 +120,7 @@ local T = new_set({
       config.current = vim.deepcopy(config.default)
     end,
     post_case = function()
+      client.reset()
       for _, fake in ipairs(fakes) do
         fake.close()
       end
@@ -316,6 +332,134 @@ T["on()"]["runs the listeners behind one that detaches itself"] = function()
   c:disconnect()
 
   eq(seen, { "first", "second" })
+end
+
+T["get()"] = new_set()
+
+T["get()"]["reuses the client it connected"] = function()
+  local socket = new_socket()
+
+  local first = get(socket)
+  local second = get(socket)
+
+  eq(first ~= nil, true)
+  eq(first, second)
+end
+
+T["get()"]["shares one connection attempt between concurrent callers"] = function()
+  local socket = new_socket()
+  local function getter()
+    return client.get(socket)
+  end
+
+  local a, b = vim.async.run(getter), vim.async.run(getter)
+  local first, second = a:wait(10000), b:wait(10000)
+
+  eq(first ~= nil, true)
+  eq(first, second)
+  eq(daemon_count(socket), 1)
+end
+
+T["get()"]["keeps connecting when the caller that started it is closed"] = function()
+  local socket = new_socket()
+  local function getter()
+    return client.get(socket)
+  end
+
+  local starter, waiter = vim.async.run(getter), vim.async.run(getter)
+  starter:close()
+  local c, err = waiter:wait(10000)
+  local connected = c --[[@as sivka.Client?]]
+
+  eq(err, nil)
+  eq(connected ~= nil and connected:is_connected(), true)
+end
+
+T["get()"]["reconnects when the cached client was disconnected"] = function()
+  local socket = new_socket()
+  local first = assert(get(socket))
+  first:disconnect()
+
+  local second = get(socket)
+
+  eq(second ~= nil and second:is_connected(), true)
+  MiniTest.expect.no_equality(first, second)
+end
+
+T["get()"]["reconnects after the daemon is killed"] = function()
+  local socket = new_socket()
+  local first = assert(get(socket))
+  vim.system({ "pkill", "-KILL", "-f", socket }):wait()
+  vim.wait(5000, function()
+    return not first:is_connected()
+  end)
+
+  local second = get(socket)
+
+  eq(second ~= nil and second:is_connected(), true)
+  MiniTest.expect.no_equality(first, second)
+end
+
+T["get()"]["keeps one client per socket"] = function()
+  local first = assert(get(new_socket()))
+  local second = assert(get(new_socket()))
+
+  MiniTest.expect.no_equality(first, second)
+  eq({ first:is_connected(), second:is_connected() }, { true, true })
+end
+
+T["get()"]["does not cache a failure"] = function()
+  local socket = new_socket()
+  config.setup({ daemon = { path = "/nonexistent/sivka" } })
+  local first, err = get(socket)
+  eq(first, nil)
+  expect_contains(err, "/nonexistent/sivka")
+
+  config.current = vim.deepcopy(config.default)
+  local second = get(socket)
+
+  eq(second ~= nil and second:is_connected(), true)
+end
+
+T["get()"]["asks socket.path() when no socket is given"] = function()
+  local socket = new_socket()
+  config.setup({
+    daemon = {
+      socket = function()
+        return socket
+      end,
+    },
+  })
+
+  local c = get()
+
+  eq(c ~= nil and c.socket_path, socket)
+end
+
+T["get()"]["passes on socket.path()'s error"] = function()
+  config.setup({
+    daemon = {
+      socket = function()
+        return "/tmp/" .. string.rep("x", 120) .. ".sock"
+      end,
+    },
+  })
+
+  local c, err = get()
+
+  eq(c, nil)
+  expect_contains(err, "the limit is 103")
+end
+
+T["reset()"] = new_set()
+
+T["reset()"]["disconnects every client"] = function()
+  local first = assert(get(new_socket()))
+  local second = assert(get(new_socket()))
+
+  client.reset()
+
+  eq({ first:is_connected(), second:is_connected() }, { false, false })
 end
 
 return T

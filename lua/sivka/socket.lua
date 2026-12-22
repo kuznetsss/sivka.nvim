@@ -28,9 +28,8 @@ local function socket_dir()
   return dir
 end
 
----The global directory, not the window's: `client.get` drops the connection,
----with its subscriptions, whenever `path()` changes, so following :lcd would
----drop it on a window hop. fs_realpath keeps /tmp/x and /private/tmp/x on macOS
+---The global directory, not the window's: following :lcd would switch daemons
+---on a window hop. fs_realpath keeps /tmp/x and /private/tmp/x on macOS
 ---from becoming two daemons.
 ---@return string
 local function cwd()

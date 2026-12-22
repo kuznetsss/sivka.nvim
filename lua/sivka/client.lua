@@ -1,10 +1,11 @@
 local daemon = require("sivka.daemon")
 local install = require("sivka.install")
+local socket = require("sivka.socket")
 
 local M = {}
 
 local CLIENT_NAME = "sivka.nvim"
-local CLIENT_VERSION = "0.1.0"
+local CLIENT_VERSION = "0.2.0"
 
 -- `daemon.ensure` has already seen the daemon listening, and a live one answers
 -- `hello` at once; this only has to cover a very slow machine.
@@ -192,6 +193,70 @@ M.connect = function(socket_path, on_close)
     return nil, hello_err
   end
   return self, nil
+end
+
+---Only live clients: each removes itself in its on_close.
+---@type table<string, sivka.Client>
+local clients = {}
+
+---Connection attempts in flight, shared by every `get` for the same socket.
+---@type table<string, vim.async.Task>
+local connecting = {}
+
+---A connected client for `socket_path`, reusing one when there is one.
+---@async
+---@param socket_path? string Unset means `socket.path()`.
+---@return sivka.Client? client
+---@return string? err
+M.get = function(socket_path)
+  vim.validate("socket_path", socket_path, "string", true)
+  if not socket_path then
+    local err
+    socket_path, err = socket.path()
+    if not socket_path then
+      return nil, err
+    end
+  end
+  ---@cast socket_path string
+
+  -- on_close is scheduled, so a client can be closing before it has left.
+  local cached = clients[socket_path]
+  if cached and cached:is_connected() then
+    return cached, nil
+  end
+
+  local task = connecting[socket_path]
+  if not task then
+    ---@async
+    ---@return sivka.Client? client
+    ---@return string? err
+    local function attempt()
+      local c, err = M.connect(socket_path, function(closed)
+        if clients[socket_path] == closed then
+          clients[socket_path] = nil
+        end
+      end)
+      connecting[socket_path] = nil
+      clients[socket_path] = c
+      return c, err
+    end
+    -- Detached, so closing the caller that started it does not cancel the
+    -- attempt the other callers are waiting on.
+    task = vim.async.run(attempt):detach()
+    connecting[socket_path] = task
+  end
+  local c, err = vim.async.await(task)
+  local connected = c --[[@as sivka.Client?]]
+  local message = err --[[@as string?]]
+  return connected, message
+end
+
+---Disconnects every cached client.
+M.reset = function()
+  for _, c in pairs(clients) do
+    c:disconnect()
+  end
+  clients = {}
 end
 
 return M
