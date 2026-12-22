@@ -50,9 +50,6 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: nix develop --command rustup default stable
 
-      - name: Install sivka
-        run: nix develop --command nvim -l .github/scripts/install.lua
-
       - run: nix develop --command just test
 
   ci:

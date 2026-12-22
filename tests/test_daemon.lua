@@ -6,10 +6,77 @@ local config = require("sivka.config")
 local daemon = require("sivka.daemon")
 local install = require("sivka.install")
 
+local temps = {}
+
+---Every socket a test asked `ensure` for, so `post_case` can stop whatever
+---daemon is listening there. Daemons are detached and outlive this Neovim.
+local sockets = {}
+
+---@return string
+local function new_socket()
+  local path = vim.fn.tempname() .. ".sock"
+  table.insert(sockets, path)
+  return path
+end
+
+---A stand-in for sivka that answers `--version` with `sivka <version>` and
+---otherwise runs the shell lines in `body`.
+---@param version string
+---@param body string[]
+---@return string path
+local function fake_sivka(version, body)
+  local path = vim.fn.tempname()
+  vim.fn.writefile(
+    vim.list_extend({
+      "#!/bin/sh",
+      ('[ "$1" = --version ] && { echo "sivka %s"; exit 0; }'):format(version),
+    }, body),
+    path
+  )
+  vim.fn.setfperm(path, "rwx------")
+  table.insert(temps, path)
+  return path
+end
+
+---@param socket_path string
+local function ensure(socket_path)
+  local task = vim.async.run(
+    ---@async
+    ---@return boolean ok
+    ---@return string? err
+    function()
+      return daemon.ensure(socket_path)
+    end
+  )
+  return task:wait(5000)
+end
+
+---@param signal string
+---@param socket_path string
+local function pkill(signal, socket_path)
+  vim.system({ "pkill", "-" .. signal, "-f", socket_path }):wait()
+end
+
+---tostring() so a nil message fails the assertion instead of raising.
+local function expect_contains(text, fragment)
+  eq(tostring(text):find(fragment, 1, true) ~= nil, true)
+end
+
 local T = new_set({
   hooks = {
     pre_case = function()
       config.current = vim.deepcopy(config.default)
+    end,
+    post_case = function()
+      for _, path in ipairs(sockets) do
+        pkill("TERM", path)
+      end
+      sockets = {}
+    end,
+    post_once = function()
+      for _, path in ipairs(temps) do
+        vim.fn.delete(path, "rf")
+      end
     end,
   },
 })
@@ -70,6 +137,97 @@ T["argv()"]["keeps a socket path starting with - after --"] = function()
   local argv = daemon.argv("-x.sock")
 
   eq(vim.list_slice(argv, #argv - 1), { "--", "-x.sock" })
+end
+
+T["ensure()"] = new_set()
+
+T["ensure()"]["launches the installed sivka"] = function()
+  local socket = new_socket()
+
+  local ok, err = ensure(socket)
+
+  eq({ ok, err }, { true, nil })
+  eq((vim.uv.fs_stat(socket) or {}).type, "socket")
+end
+
+T["ensure()"]["reuses a daemon already listening"] = function()
+  local socket = new_socket()
+  ensure(socket)
+  -- Launching again would fail on this path.
+  config.setup({ daemon = { path = "/nonexistent/sivka" } })
+
+  eq({ ensure(socket) }, { true, nil })
+end
+
+T["ensure()"]["replaces a killed daemon's socket file"] = function()
+  local socket = new_socket()
+  ensure(socket)
+  pkill("KILL", socket)
+  vim.wait(1000, function()
+    return vim.system({ "pgrep", "-f", socket }):wait().code ~= 0
+  end)
+
+  eq({ ensure(socket) }, { true, nil })
+end
+
+T["ensure()"]["refuses a daemon.path of an unsupported version"] = function()
+  config.setup({ daemon = { path = fake_sivka("0.4.0", { "exit 1" }) } })
+
+  local ok, err = ensure(new_socket())
+
+  eq(ok, false)
+  expect_contains(err, "is sivka 0.4.0, this client needs ^0.3.0")
+  expect_contains(err, "unset daemon.path")
+end
+
+T["ensure()"]["says to install when ours is missing"] = function()
+  local original = install.bin_path
+  ---@diagnostic disable-next-line: duplicate-set-field
+  install.bin_path = function()
+    return "/nonexistent/sivka"
+  end
+
+  local ok, err = ensure(new_socket())
+  install.bin_path = original
+
+  eq(ok, false)
+  expect_contains(err, "/nonexistent/sivka cannot report its version")
+  expect_contains(err, "run `:Sivka install`")
+end
+
+T["ensure()"]["reports a daemon that dies at startup"] = function()
+  config.setup({ daemon = { path = fake_sivka("0.3.0", { "echo boom >&2", "exit 3" }) } })
+
+  local ok, err = ensure(new_socket())
+
+  eq(ok, false)
+  expect_contains(err, "sivka exited with code 3 at startup: boom")
+end
+
+T["ensure()"]["stops a daemon that never listens"] = function()
+  local pidfile = vim.fn.tempname()
+  table.insert(temps, pidfile)
+  config.setup({
+    daemon = {
+      path = fake_sivka("0.3.0", {
+        ("echo $$ > %s"):format(vim.fn.shellescape(pidfile)),
+        "exec sleep 30",
+      }),
+    },
+  })
+  local socket = new_socket()
+
+  local ok, err = ensure(socket)
+
+  eq(ok, false)
+  expect_contains(err, "did not listen on " .. socket)
+  local pid = assert(tonumber(vim.fn.readfile(pidfile)[1]))
+  eq(
+    vim.wait(1000, function()
+      return vim.uv.kill(pid, 0) ~= 0
+    end),
+    true
+  )
 end
 
 return T
