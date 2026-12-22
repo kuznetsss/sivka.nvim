@@ -13,9 +13,8 @@ local function cd(dir)
   vim.cmd.cd(vim.fn.fnameescape(dir))
 end
 
--- No daemon is started anywhere in this file, so `config.current` and the
--- working directory are the only global state a case can leave behind.
 local original_cwd = vim.fn.getcwd(-1)
+local temps = {}
 
 local T = new_set({
   hooks = {
@@ -25,13 +24,16 @@ local T = new_set({
     post_case = function()
       cd(original_cwd)
     end,
+    post_once = function()
+      for _, path in ipairs(temps) do
+        vim.fn.delete(path, "rf")
+      end
+    end,
   },
 })
 
 T["path()"] = new_set()
 
--- The default is spelled out rather than compared against `config.default`,
--- which would agree with itself whatever it said.
 T["path()"]["defaults to one daemon per project"] = function()
   local default = socket.path()
   config.setup({ daemon = { socket = "project" } })
@@ -73,8 +75,6 @@ T["path()"]["follows the global working directory"] = function()
   MiniTest.expect.no_equality(first, second)
 end
 
--- `client.get` drops the live connection whenever this answer changes, so a
--- scheme that followed :lcd would kill subscriptions on a window hop.
 T["path()"]["ignores a window-local directory"] = function()
   config.setup({ daemon = { socket = "pwd" } })
 
@@ -89,11 +89,11 @@ T["path()"]["ignores a window-local directory"] = function()
   eq(actual, expected)
 end
 
--- tempname() sits under Neovim's own temp directory, so no ancestor holds a
--- marker that could sway the result -- unlike anywhere inside the real repo.
+---Under Neovim's temp directory, where no ancestor holds a project marker.
 ---@return string root, string deep
 local function project_tree()
   local root = vim.fn.tempname()
+  table.insert(temps, root)
   local deep = vim.fs.joinpath(root, "src", "nested")
   vim.fn.mkdir(deep, "p")
   return root, deep
@@ -117,7 +117,6 @@ T["path()"]["falls back to the directory when nothing marks a root"] = function(
   cd(deep)
   local unmarked = socket.path()
 
-  -- Same directory, but now there is a root above it: the answer must move.
   vim.fn.mkdir(vim.fs.joinpath(root, ".jj"), "p")
   local marked = socket.path()
   MiniTest.expect.no_equality(unmarked, marked)
@@ -130,21 +129,41 @@ T["path()"]["takes a path from a function"] = function()
   config.setup({
     daemon = {
       socket = function()
-        return "/tmp/tasksd-custom.sock"
+        return "/tmp/sivka-custom.sock"
       end,
     },
   })
-  eq(socket.path(), "/tmp/tasksd-custom.sock")
+  eq(socket.path(), "/tmp/sivka-custom.sock")
 end
 
-T["path()"]["rejects an unknown scheme"] = function()
-  config.setup({ daemon = { socket = "session" } })
-  MiniTest.expect.error(socket.path, "daemon.socket must be one of")
+---tostring() so a nil message fails the assertion instead of raising.
+local function expect_contains(text, fragment)
+  eq(tostring(text):find(fragment, 1, true) ~= nil, true)
 end
 
-T["path()"]["rejects a function that returns no path"] = function()
+T["path()"]["reports a function that returns no path"] = function()
+  ---@diagnostic disable-next-line: missing-return
   config.setup({ daemon = { socket = function() end } })
-  MiniTest.expect.error(socket.path, "expected a path")
+
+  local path, err = socket.path()
+
+  eq(path, nil)
+  expect_contains(err, "daemon.socket returned nil, expected a path")
+end
+
+T["path()"]["reports a function that raises"] = function()
+  config.setup({
+    daemon = {
+      socket = function()
+        error("no session", 0)
+      end,
+    },
+  })
+
+  local path, err = socket.path()
+
+  eq(path, nil)
+  expect_contains(err, "daemon.socket failed: no session")
 end
 
 T["path()"]["rejects a path longer than sun_path"] = function()
@@ -155,7 +174,11 @@ T["path()"]["rejects a path longer than sun_path"] = function()
       end,
     },
   })
-  MiniTest.expect.error(socket.path, "the limit is 103")
+
+  local path, err = socket.path()
+
+  eq(path, nil)
+  expect_contains(err, "the limit is 103")
 end
 
 return T

@@ -2,35 +2,36 @@
 -- failure is always about this code rather than an interaction with some other
 -- plugin.
 
-vim.opt.runtimepath:append(vim.uv.cwd())
+---@param s string
+local fatal = function(s)
+  vim.notify(s, vim.log.levels.ERROR)
+  vim.cmd("cquit 1")
+end
 
+local cwd, err = vim.uv.cwd()
+if not cwd then
+  return fatal("Couldn't get cwd(): " .. err)
+end
 local mini = os.getenv("MINI_NVIM")
 if not mini or mini == "" then
-  vim.notify(
-    "MINI_NVIM is unset. Enter the nix devshell first (direnv allow, or nix develop).",
-    vim.log.levels.ERROR
-  )
-  vim.cmd("cquit 1")
+  return fatal("MINI_NVIM is unset. Enter the nix devshell first (direnv allow, or nix develop).")
 end
+vim.opt.runtimepath:append(cwd)
 vim.opt.runtimepath:append(mini)
 
--- Fail here rather than letting the integration cases skip themselves: a run
--- that quietly tests nothing still reports green.
-local tasksd = os.getenv("TASKSD_BIN")
-if tasksd == nil or tasksd == "" then
-  -- Only when nothing was asked for: an explicit TASKSD_BIN that will not run
-  -- is an error, not something to silently replace. Published back to the
-  -- environment because the test files resolve the binary by reading it.
-  tasksd = require("sivka.install").bin_path()
-  vim.env.TASKSD_BIN = tasksd
+-- Integration tests launch the binary users get, so every run makes sure it is
+-- there and of a supported version; this is a no-op once it is.
+local INSTALL_TIMEOUT_MS = 20 * 60 * 1000
+local task = require("sivka").install()
+local finished, ok, install_err = task:pwait(INSTALL_TIMEOUT_MS)
+-- Headless Neovim does not end its last message with a newline.
+io.write("\n")
+if not finished then
+  task:close()
+  return fatal("installing sivka did not finish: " .. tostring(ok))
 end
-
-if vim.fn.executable(tasksd) == 0 then
-  vim.notify(
-    ("no runnable tasksd at %s -- set TASKSD_BIN or run :Sivka install"):format(tasksd),
-    vim.log.levels.ERROR
-  )
-  vim.cmd("cquit 1")
+if not ok then
+  return fatal("installing sivka failed: " .. tostring(install_err))
 end
 
 require("mini.test").setup()

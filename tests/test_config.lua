@@ -4,8 +4,7 @@ local eq = MiniTest.expect.equality
 
 local config = require("sivka.config")
 
--- `config.current` is module-level mutable state and `require` caches modules,
--- so without a reset every test would inherit the previous test's setup() call.
+-- `require` caches the module, so `config.current` outlives each case.
 local T = new_set({
   hooks = {
     pre_case = function()
@@ -21,35 +20,93 @@ T["setup()"]["accepts no arguments"] = function()
   eq(config.current, config.default)
 end
 
-T["setup()"]["lets user options win over defaults"] = function()
-  config.setup({ daemon = { threads_number = 8 } })
-  eq(config.current.daemon.threads_number, 8)
+T["setup()"]["keeps the daemon defaults when the user gives none"] = function()
+  config.setup({})
+  eq(config.current.daemon, { socket = "project", detached = true })
 end
 
-T["setup()"]["merges deeply, keeping untouched defaults"] = function()
-  config.setup({ daemon = { threads_number = 8 } })
-  eq(config.current.daemon.task_buffer_size, config.default.daemon.task_buffer_size)
-  eq(config.current.daemon.detached, true)
+T["setup()"]["takes daemon.path"] = function()
+  config.setup({ daemon = { path = "~/bin/sivka" } })
+  eq(config.current.daemon.path, "~/bin/sivka")
 end
 
--- `vim.tbl_deep_extend` would merge this list index by index and hand back the
--- default's entries.
-T["setup()"]["replaces a list instead of merging into it"] = function()
-  config.setup({ shell = { syntax = {} } })
-  eq(config.current.shell.syntax, {})
-  eq(config.current.shell.auto, true)
+T["setup()"]["does not mutate the defaults"] = function()
+  config.setup({ daemon = { path = "~/bin/sivka" } })
+  eq(config.default.daemon.path, nil)
 end
 
--- The default is a map, so an empty table given for it is one too.
-T["setup()"]["merges into a map, even given an empty table"] = function()
-  config.setup({ form = { keys = {} } })
-  eq(config.current.form.keys, config.default.form.keys)
+T["setup()"]["rejects a daemon.path that is not a string"] = function()
+  MiniTest.expect.error(function()
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    config.setup({ daemon = { path = 42 } })
+  end, "opts.daemon.path")
 end
 
-T["setup()"]["does not mutate the defaults table"] = function()
-  local before = config.default.daemon.threads_number
-  config.setup({ daemon = { threads_number = 99 } })
-  eq(config.default.daemon.threads_number, before)
+T["setup()"]["rejects a detached that is not a boolean"] = function()
+  MiniTest.expect.error(function()
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    config.setup({ daemon = { detached = "yes" } })
+  end, "opts.daemon.detached")
+end
+
+T["setup()"]["rejects a log_file that is not a string"] = function()
+  MiniTest.expect.error(function()
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    config.setup({ daemon = { log_file = true } })
+  end, "opts.daemon.log_file")
+end
+
+T["setup()"]["rejects a thread_number of 0"] = function()
+  MiniTest.expect.error(function()
+    config.setup({ daemon = { thread_number = 0 } })
+  end, "opts.daemon.thread_number")
+end
+
+T["setup()"]["rejects a shutdown_period of 0"] = function()
+  MiniTest.expect.error(function()
+    config.setup({ daemon = { shutdown_period = 0 } })
+  end, "opts.daemon.shutdown_period")
+end
+
+T["setup()"]["takes 0 for the other numbers"] = function()
+  config.setup({
+    daemon = {
+      task_buffer_size = 0,
+      graceful_period = 0,
+      finished_tasks_capacity = 0,
+    },
+  })
+  eq(config.current.daemon.graceful_period, 0)
+end
+
+T["setup()"]["rejects a fractional number"] = function()
+  MiniTest.expect.error(function()
+    config.setup({ daemon = { graceful_period = 1.5 } })
+  end, "opts.daemon.graceful_period")
+end
+
+T["setup()"]["rejects a number given as a string"] = function()
+  MiniTest.expect.error(function()
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    config.setup({ daemon = { task_buffer_size = "10000" } })
+  end, "opts.daemon.task_buffer_size")
+end
+
+T["setup()"]["takes a socket scheme or function"] = function()
+  local fn = function()
+    return "/tmp/x.sock"
+  end
+  config.setup({ daemon = { socket = "global" } })
+  eq(config.current.daemon.socket, "global")
+  config.setup({ daemon = { socket = fn } })
+  eq(config.current.daemon.socket, fn)
+end
+
+T["setup()"]["rejects an unknown socket scheme"] = function()
+  MiniTest.expect.error(function()
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    config.setup({ daemon = { socket = "session" } })
+  end, "opts.daemon.socket")
 end
 
 return T

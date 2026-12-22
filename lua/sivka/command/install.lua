@@ -1,119 +1,105 @@
-local arguments = require("sivka.args")
-local config = require("sivka.config")
 local daemon = require("sivka.daemon")
 local install = require("sivka.install")
 local log = require("sivka.log")
-local pin = require("sivka.install.pin")
 
----`:Sivka[!] install [method=<name>]`, or `require("sivka").install(opts)` --
----obtain a tasksd binary.
----
----Nothing here knows how any method works; `sivka.install` owns that, and
----owns verifying the result. This is the layer that talks to the user.
 ---@class sivka.command.Install : sivka.Subcommand
 local M = {}
 
-M.desc = "Install the tasksd daemon: [method=<name>], ! to install over a usable one"
-
-local KEYS = { "method=" }
+M.desc = "Build the sivka daemon with cargo; ! to rebuild an installed one"
 
 ---@class sivka.command.install.Opts
----@field method? string Defaults to `install.method` from the config.
----@field force? boolean Install even when a usable tasksd is already there.
----@field on_done? fun(ok: boolean, err: string|nil) Every outcome, the skip included: it reports the postcondition, not whether work happened. Lua-only -- a command line has nowhere to put a function.
+---@field force? boolean Build even when sivka is already installed.
 
----Two installs at once would race: cargo builds into the same `--root`, and the
----github method stages through one fixed path before renaming over the binary.
-local running = false
+---Two installs at once would race: cargo builds both into the same `--root`.
+---@type vim.async.Task?
+local current
 
----@param args string[]
----@param force boolean
----@return sivka.command.install.Opts|nil opts, string|nil err
-M.from_argv = function(args, force)
-  local values, err = arguments.parse(args, KEYS)
-  if not values then
-    return nil, err
+---@param exe string
+---@return boolean ok
+---@return string? err
+local function report_users_binary(exe)
+  local version, err = install.version_of(exe)
+  if not version then
+    err = ("daemon.path %s: cannot read its version: %s"):format(exe, err)
+  elseif not install.is_supported(version) then
+    err = ("daemon.path %s is sivka %s, this client needs ^%s"):format(
+      exe,
+      version,
+      install.VERSION
+    )
   end
-  ---@type sivka.command.install.Opts
-  local opts = { method = values.method, force = force or nil }
-  return opts, nil
+  if err then
+    log.error(("%s; update it, or unset daemon.path and run `:Sivka install`"):format(err))
+    return false, err
+  end
+
+  log.info(("daemon.path %s is sivka %s; nothing to install"):format(exe, version))
+  return true, nil
 end
 
----@param opts sivka.command.install.Opts|nil
+---@async
+---@param force boolean
+---@return boolean ok
+---@return string? err
+local function install_and_report(force)
+  local exe, source = daemon.executable()
+  -- daemon.path wins over our binary, so building one would change nothing.
+  if source == "config" then
+    return report_users_binary(exe)
+  end
+
+  if not force and install.version_of(install.bin_path()) == install.VERSION then
+    log.info(
+      ("sivka %s is already installed at %s; `:Sivka! install` to rebuild"):format(
+        install.VERSION,
+        install.bin_path()
+      )
+    )
+    return true, nil
+  end
+
+  log.info(("building sivka %s with cargo; this takes a few minutes"):format(install.VERSION))
+  local ok, err = install.run()
+  if ok then
+    log.info(("installed sivka %s to %s"):format(install.VERSION, install.bin_path()))
+  else
+    log.error(("install failed: %s"):format(tostring(err)))
+  end
+  return ok, err
+end
+
+---Starts an install, or returns the one already running. Closing the returned
+---task stops cargo.
+---@param opts? sivka.command.install.Opts
+---@return vim.async.Task
 M.run = function(opts)
   vim.validate("opts", opts, "table", true)
   opts = opts or {}
-  vim.validate("opts.on_done", opts.on_done, "function", true)
+  vim.validate("opts.force", opts.force, "boolean", true)
 
-  local function finish(ok, err)
-    if opts.on_done then
-      opts.on_done(ok, err)
-    end
-  end
-
-  -- Not validated here: `install.run` rejects an unknown name and lists the
-  -- real ones, so a typo in `install.method` reads the same as one typed at
-  -- the command line.
-  local name = opts.method or config.current.install.method
-
-  if running then
+  if current and not current:completed() then
     log.warn("an install is already running")
-    finish(false, "an install is already running")
-    return
+    return current
   end
 
-  -- `daemon.executable` is the same answer a launch would get, so this skips
-  -- exactly when installing would change nothing about which binary runs --
-  -- including one the user supplied through `daemon.path`.
-  if not opts.force then
-    local exe, source = daemon.executable()
-    local version = daemon.usable_version(exe, source)
-    if version then
-      log.info(
-        ("tasksd %s already available at %s (%s); `:Sivka! install` to install anyway"):format(
-          version,
-          exe,
-          daemon.SOURCE_LABEL[source]
-        )
-      )
-      finish(true, nil)
-      return
+  local force = opts.force == true
+  current = vim.async.run(
+    ---@async
+    ---@return boolean ok
+    ---@return string? err
+    function()
+      return install_and_report(force)
     end
-  end
-
-  running = true
-
-  log.info(("installing tasksd %s with `%s`..."):format(pin.VERSION, name))
-
-  install.run(name, function(ok, err)
-    running = false
-    if not ok then
-      log.error(("install failed: %s"):format(tostring(err)))
-      finish(false, err)
-      return
-    end
-    log.info(("installed tasksd %s to %s"):format(pin.VERSION, install.bin_path()))
-    finish(true, nil)
-  end, log.info)
+  )
+  return current
 end
 
 M.impl = function(args, bang)
-  local opts, err = M.from_argv(args, bang)
-  if not opts then
-    log.error(tostring(err))
+  if #args > 0 then
+    log.error("install takes no arguments")
     return
   end
-  M.run(opts)
-end
-
----@param arg_lead string
----@return string[]
-M.complete = function(arg_lead)
-  return arguments.complete(arg_lead, KEYS, {
-    method = function(lead)
-      return arguments.starting_with(lead, install.method_names())
-    end,
-  })
+  M.run({ force = bang })
 end
 
 return M

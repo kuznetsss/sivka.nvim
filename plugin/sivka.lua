@@ -8,7 +8,7 @@ vim.api.nvim_create_user_command("Sivka", function(opts)
 end, {
   nargs = "*",
   bang = true,
-  desc = "Interact with the tasksd daemon",
+  desc = "Interact with the sivka daemon",
   complete = function(arg_lead, cmd_line, cursor_pos)
     return require("sivka.command").complete(arg_lead, cmd_line, cursor_pos)
   end,

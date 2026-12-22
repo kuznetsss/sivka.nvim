@@ -4,117 +4,50 @@ local eq = MiniTest.expect.equality
 
 local command = require("sivka.command")
 local config = require("sivka.config")
-local daemon = require("sivka.daemon")
-local install = require("sivka.install")
 
-local T = new_set()
+-- A stand-in subcommand, so these cases cover the registry and not whichever
+-- real subcommands happen to be in it.
+local got
 
----Run `fn` with `install.run` replaced by a stub, so no case here builds or
----downloads anything. The stub records its arguments and hands back the
----callback, letting a case decide when -- or whether -- the install finishes.
----Run `fn` with `install.run` replaced by a stub *and* nothing usable already
----present, so the subcommand always gets as far as installing. Whatever tasksd
----the machine running the suite happens to have must not decide these cases.
----@param fn fun(calls: { name: string, done: fun(ok: boolean, err: string|nil), report: fun(msg: string) }[])
-local function with_stubbed_run(fn)
-  local original, original_usable = install.run, daemon.usable_version
-  local calls = {}
-
-  ---@diagnostic disable-next-line: duplicate-set-field
-  install.run = function(name, done, report)
-    table.insert(calls, { name = name, done = done, report = report })
-  end
-  ---@diagnostic disable-next-line: duplicate-set-field
-  daemon.usable_version = function()
-    return nil, "nothing installed"
-  end
-
-  local ok, err = pcall(fn, calls)
-
-  install.run, daemon.usable_version = original, original_usable
-  if not ok then
-    error(err, 0)
-  end
-end
-
----Run `fn` with `install.run` replaced by `impl`, restoring it even when `fn`
----raises: an escaping error would otherwise leave the stub in place for every
----later case in the run, including the ones in other files.
-local function with_run(impl, fn)
-  local original = install.run
-  ---@diagnostic disable-next-line: duplicate-set-field
-  install.run = impl
-
-  local ok, err = pcall(fn)
-
-  install.run = original
-  if not ok then
-    error(err, 0)
-  end
-end
-
----Run `fn` with a satisfying tasksd already in place, however it got there.
----@param version string
----@param source sivka.ExeSource
-local function with_usable(version, source, fn)
-  local original_exe, original_usable = daemon.executable, daemon.usable_version
-
-  ---@diagnostic disable-next-line: duplicate-set-field
-  daemon.executable = function()
-    return "/somewhere/tasksd", source
-  end
-  ---@diagnostic disable-next-line: duplicate-set-field
-  daemon.usable_version = function()
-    return version, nil
-  end
-
-  local ok, err = pcall(fn)
-
-  daemon.executable, daemon.usable_version = original_exe, original_usable
-  if not ok then
-    error(err, 0)
-  end
-end
-
----`log` looks vim.notify up per call, so replacing it here is enough to see
----what the subcommand said.
----@param fn fun(messages: string[])
-local function with_notify(fn)
-  local original = vim.notify
-  local messages = {}
-
-  ---@diagnostic disable-next-line: duplicate-set-field
-  vim.notify = function(msg, _level)
-    table.insert(messages, msg)
-  end
-
-  local ok, err = pcall(fn, messages)
-
-  vim.notify = original
-  if not ok then
-    error(err, 0)
-  end
-end
+local T = new_set({
+  hooks = {
+    pre_case = function()
+      got = nil
+      config.current = vim.deepcopy(config.default)
+      command.subcommands.fake = {
+        desc = "A test double",
+        impl = function(args, bang)
+          got = { args = args, bang = bang }
+        end,
+        complete = function()
+          return { "key=" }
+        end,
+      }
+    end,
+    post_case = function()
+      command.subcommands.fake = nil
+    end,
+  },
+})
 
 T["completion"] = new_set()
 
--- Against command.names() rather than a hardcoded list, so adding a subcommand
--- does not mean editing this case.
 T["completion"]["offers every subcommand"] = function()
   eq(vim.fn.getcompletion("Sivka ", "cmdline"), command.names())
 end
 
 T["completion"]["filters by prefix"] = function()
-  eq(vim.fn.getcompletion("Sivka st", "cmdline"), { "start_task" })
-  eq(vim.fn.getcompletion("Sivka sh", "cmdline"), { "shutdown" })
+  eq(vim.fn.getcompletion("Sivka fa", "cmdline"), { "fake" })
+  eq(vim.fn.getcompletion("Sivka zz", "cmdline"), {})
 end
 
 T["completion"]["offers a settled subcommand's own arguments"] = function()
-  eq(vim.fn.getcompletion("Sivka list_tasks ", "cmdline"), { "filter=" })
+  eq(vim.fn.getcompletion("Sivka fake ", "cmdline"), { "key=" })
 end
 
 T["completion"]["offers nothing for a subcommand that takes none"] = function()
-  eq(vim.fn.getcompletion("Sivka shutdown ", "cmdline"), {})
+  command.subcommands.fake.complete = nil
+  eq(vim.fn.getcompletion("Sivka fake ", "cmdline"), {})
 end
 
 T["dispatch"] = new_set()
@@ -131,23 +64,192 @@ T["dispatch"]["rejects a missing subcommand"] = function()
   end, "expected a subcommand")
 end
 
-T["dispatch"]["forwards the remaining arguments"] = function()
-  local got
-  local original = command.subcommands.start_task.impl
-  command.subcommands.start_task.impl = function(args)
-    got = args
-  end
-  vim.cmd("Sivka start_task foo bar")
-  command.subcommands.start_task.impl = original
+T["dispatch"]["forwards the remaining arguments and the bang"] = function()
+  vim.cmd("Sivka! fake foo bar")
+  eq(got, { args = { "foo", "bar" }, bang = true })
+end
 
-  eq(got, { "foo", "bar" })
+T["install"] = new_set()
+
+local install = require("sivka.install")
+
+---Runs `fn` with `install.run` replaced by `run_fn`, `vim.notify` recording
+---into the `messages` it is given, and `installed` as the version already at
+---`bin_path()` (nothing, by default).
+---@param run_fn async fun(): boolean, string?
+---@param fn fun(messages: { msg: string, level: integer }[])
+---@param installed? string
+local function with_install(run_fn, fn, installed)
+  local original_run, original_notify = install.run, vim.notify
+  local original_version_of = install.version_of
+  local messages = {}
+  install.run = run_fn
+  ---@diagnostic disable-next-line: duplicate-set-field
+  install.version_of = function()
+    if installed then
+      return installed, nil
+    end
+    return nil, "not installed"
+  end
+  ---@diagnostic disable-next-line: duplicate-set-field
+  vim.notify = function(msg, level)
+    table.insert(messages, { msg = msg, level = level })
+  end
+  local ok, err = pcall(fn, messages)
+  install.run, vim.notify = original_run, original_notify
+  install.version_of = original_version_of
+  if not ok then
+    error(err)
+  end
+end
+
+local function succeeding()
+  return true, nil
+end
+
+T["install"]["says it is building, then where it installed"] = function()
+  with_install(succeeding, function(messages)
+    eq({ require("sivka").install():wait(1000) }, { true, nil })
+    eq(#messages, 2)
+    eq(messages[1].msg:find("building sivka", 1, true) ~= nil, true)
+    eq(messages[2].msg:find(install.bin_path(), 1, true) ~= nil, true)
+  end)
+end
+
+T["install"]["reports the failure as an error"] = function()
+  with_install(function()
+    return false, "cargo is not on $PATH"
+  end, function(messages)
+    eq({ require("sivka").install():wait(1000) }, { false, "cargo is not on $PATH" })
+    eq(messages[#messages], {
+      msg = "sivka: install failed: cargo is not on $PATH",
+      level = vim.log.levels.ERROR,
+    })
+  end)
+end
+
+T["install"]["does not start a second install while one runs"] = function()
+  local runs = 0
+  with_install(function()
+    runs = runs + 1
+    vim.async.sleep(50)
+    return true, nil
+  end, function(messages)
+    local first = require("sivka").install()
+    local second = require("sivka").install()
+    first:wait(1000)
+
+    eq(second, first)
+    eq(runs, 1)
+    eq(messages[2].level, vim.log.levels.WARN)
+  end)
+end
+
+T["install"]["runs from the command line"] = function()
+  with_install(succeeding, function(messages)
+    vim.cmd("Sivka install")
+    eq(
+      vim.wait(1000, function()
+        return #messages == 2
+      end),
+      true
+    )
+  end)
+end
+
+T["install"]["skips when the pinned version is already installed"] = function()
+  local ran = false
+  with_install(function()
+    ran = true
+    return true, nil
+  end, function(messages)
+    eq({ require("sivka").install():wait(1000) }, { true, nil })
+    eq(ran, false)
+    eq(messages[1].msg:find("already installed", 1, true) ~= nil, true)
+  end, install.VERSION)
+end
+
+-- 0.3.0-dev is a local build, which semver ranks below 0.3.0.
+T["install"]["builds over any other version"] = function()
+  local ran = false
+  with_install(function()
+    ran = true
+    return true, nil
+  end, function()
+    require("sivka").install():wait(1000)
+    eq(ran, true)
+  end, install.VERSION .. "-dev")
+end
+
+T["install"]["force builds over the pinned version"] = function()
+  local ran = false
+  with_install(function()
+    ran = true
+    return true, nil
+  end, function()
+    require("sivka").install({ force = true }):wait(1000)
+    eq(ran, true)
+  end, install.VERSION)
+end
+
+T["install"]["takes force from the bang"] = function()
+  local ran = false
+  with_install(function()
+    ran = true
+    return true, nil
+  end, function(messages)
+    vim.cmd("Sivka! install")
+    vim.wait(1000, function()
+      return #messages == 2
+    end)
+    eq(ran, true)
+  end, install.VERSION)
+end
+
+T["install"]["does not build while daemon.path is set, even forced"] = function()
+  config.setup({ daemon = { path = "/opt/sivka" } })
+  local ran = false
+  with_install(function()
+    ran = true
+    return true, nil
+  end, function(messages)
+    eq({ require("sivka").install({ force = true }):wait(1000) }, { true, nil })
+    eq(ran, false)
+    eq(messages[1].msg:find("nothing to install", 1, true) ~= nil, true)
+  end, install.VERSION)
+end
+
+T["install"]["rejects an unsupported daemon.path"] = function()
+  config.setup({ daemon = { path = "/opt/sivka" } })
+  with_install(succeeding, function(messages)
+    local ok, err = require("sivka").install():wait(1000)
+    eq(ok, false)
+    eq(tostring(err):find("is sivka 0.2.0", 1, true) ~= nil, true)
+    eq(messages[1].level, vim.log.levels.ERROR)
+    eq(messages[1].msg:find("unset daemon.path", 1, true) ~= nil, true)
+  end, "0.2.0")
+end
+
+T["install"]["rejects a daemon.path whose version cannot be read"] = function()
+  config.setup({ daemon = { path = "/opt/sivka" } })
+  with_install(succeeding, function(messages)
+    local ok, err = require("sivka").install():wait(1000)
+    eq(ok, false)
+    eq(tostring(err):find("cannot read its version", 1, true) ~= nil, true)
+    eq(messages[1].level, vim.log.levels.ERROR)
+  end)
+end
+
+T["install"]["rejects arguments"] = function()
+  MiniTest.expect.error(function()
+    vim.cmd("Sivka install now")
+  end, "takes no arguments")
 end
 
 T["lua api"] = new_set()
 
--- Every subcommand is reachable from Lua under its own name, so the two
--- surfaces cannot drift apart without this failing.
 T["lua api"]["has a function per subcommand"] = function()
+  command.subcommands.fake = nil
   local sivka = require("sivka")
   for _, name in ipairs(command.names()) do
     eq({ name, type(sivka[name]) }, { name, "function" })
@@ -159,305 +261,6 @@ T["lua api"]["exposes nothing the command line does not"] = function()
   for name in pairs(require("sivka")) do
     eq({ name, vim.tbl_contains(known, name) }, { name, true })
   end
-end
-
-T["aliases"] = new_set()
-
--- `repeat` cannot be the Lua name, so the command line keeps it as an alias for
--- command lines that were already written.
-T["aliases"]["dispatches `repeat` to repeat_task"] = function()
-  local original = command.subcommands.repeat_task.impl
-  local ran = false
-  command.subcommands.repeat_task.impl = function()
-    ran = true
-  end
-
-  local ok, err = pcall(function()
-    vim.cmd("Sivka repeat")
-  end)
-
-  command.subcommands.repeat_task.impl = original
-  assert(ok, err)
-  eq(ran, true)
-end
-
-T["aliases"]["are not offered in completion"] = function()
-  eq(vim.tbl_contains(vim.fn.getcompletion("Sivka ", "cmdline"), "repeat"), false)
-end
-
-T["install"] = new_set()
-
-T["install"]["completes its key"] = function()
-  eq(vim.fn.getcompletion("Sivka install ", "cmdline"), { "method=" })
-end
-
--- Against install.method_names() rather than a hardcoded list, so adding a
--- method does not mean editing this case.
-T["install"]["completes the install methods"] = function()
-  eq(
-    vim.fn.getcompletion("Sivka install method=", "cmdline"),
-    vim.tbl_map(function(name)
-      return "method=" .. name
-    end, install.method_names())
-  )
-end
-
-T["install"]["filters methods by prefix"] = function()
-  eq(vim.fn.getcompletion("Sivka install method=g", "cmdline"), { "method=github" })
-end
-
-T["install"]["passes the method through"] = function()
-  with_stubbed_run(function(calls)
-    with_notify(function()
-      vim.cmd("Sivka install method=github")
-      calls[1].done(true, nil)
-    end)
-    eq(#calls, 1)
-    eq(calls[1].name, "github")
-  end)
-end
-
--- An unknown method is install.run's to reject, not the subcommand's: it is the
--- side that knows what the methods are.
-T["install"]["hands an unknown method to install.run"] = function()
-  with_stubbed_run(function(calls)
-    with_notify(function()
-      vim.cmd("Sivka install method=bogus")
-      calls[1].done(false, "unknown install method `bogus`")
-    end)
-    eq(calls[1].name, "bogus")
-  end)
-end
-
-T["install"]["falls back to the configured method"] = function()
-  local original = config.current.install.method
-  config.current.install.method = "cargo"
-
-  with_stubbed_run(function(calls)
-    with_notify(function()
-      vim.cmd("Sivka install")
-      calls[1].done(true, nil)
-    end)
-    eq(calls[1].name, "cargo")
-  end)
-
-  config.current.install.method = original
-end
-
-T["install"]["defaults to auto"] = function()
-  eq(config.default.install.method, "auto")
-end
-
--- The point of the whole check: a binary the user supplied through daemon.path
--- is as good a reason not to install as one this plugin put there.
-T["install"]["skips when a satisfying tasksd is already there"] = function()
-  local ran = false
-
-  with_run(function()
-    ran = true
-  end, function()
-    with_usable("0.2.0", "config", function()
-      with_notify(function(messages)
-        vim.cmd("Sivka install")
-
-        eq(ran, false)
-        eq(messages[#messages]:find("already available", 1, true) ~= nil, true)
-        eq(messages[#messages]:find("daemon.path", 1, true) ~= nil, true)
-      end)
-    end)
-  end)
-end
-
-T["install"]["says how to install anyway"] = function()
-  with_run(function() end, function()
-    with_usable("0.2.0", "installed", function()
-      with_notify(function(messages)
-        vim.cmd("Sivka install")
-        eq(messages[#messages]:find("`:Sivka! install`", 1, true) ~= nil, true)
-      end)
-    end)
-  end)
-end
-
--- Vim attaches a bang to the command name, never to an argument, so the force
--- spelling is `:Sivka! install` and not `:Sivka install!`.
-T["install"]["installs anyway when banged"] = function()
-  local calls = {}
-
-  with_run(function(name, done)
-    table.insert(calls, { name = name, done = done })
-  end, function()
-    with_usable("0.2.0", "installed", function()
-      with_notify(function()
-        vim.cmd("Sivka! install method=cargo")
-        eq(#calls, 1)
-        eq(calls[1].name, "cargo")
-        calls[1].done(true, nil)
-      end)
-    end)
-  end)
-end
-
-T["install"]["announces the method before it starts"] = function()
-  with_stubbed_run(function(calls)
-    with_notify(function(messages)
-      vim.cmd("Sivka install method=cargo")
-      eq(#messages, 1)
-      eq(messages[1]:find("cargo", 1, true) ~= nil, true)
-      calls[1].done(true, nil)
-    end)
-  end)
-end
-
-T["install"]["reports where it installed to"] = function()
-  with_stubbed_run(function(calls)
-    with_notify(function(messages)
-      vim.cmd("Sivka install method=cargo")
-      calls[1].done(true, nil)
-      eq(messages[#messages]:find(install.bin_path(), 1, true) ~= nil, true)
-    end)
-  end)
-end
-
--- The channel the install methods narrate through: without it a source build is
--- minutes of silence.
-T["install"]["shows progress while an install is running"] = function()
-  with_stubbed_run(function(calls)
-    with_notify(function(messages)
-      vim.cmd("Sivka install method=auto")
-      calls[1].report("trying `github`")
-      eq(messages[#messages]:find("trying `github`", 1, true) ~= nil, true)
-      calls[1].done(true, nil)
-    end)
-  end)
-end
-
-T["install"]["reports the failure a method returned"] = function()
-  with_stubbed_run(function(calls)
-    with_notify(function(messages)
-      vim.cmd("Sivka install method=cargo")
-      calls[1].done(false, "cargo is not on $PATH")
-      eq(messages[#messages]:find("cargo is not on $PATH", 1, true) ~= nil, true)
-    end)
-  end)
-end
-
--- Two at once would race: cargo builds into one --root, and the github method
--- stages through one fixed path.
-T["install"]["refuses a second install while one is running"] = function()
-  with_stubbed_run(function(calls)
-    with_notify(function(messages)
-      vim.cmd("Sivka install method=cargo")
-      vim.cmd("Sivka install method=github")
-      eq(#calls, 1)
-      eq(messages[#messages]:find("already running", 1, true) ~= nil, true)
-
-      -- Leaving it unfinished would make every later case see a busy install.
-      calls[1].done(true, nil)
-    end)
-  end)
-end
-
-T["install"]["accepts another install once the first finished"] = function()
-  with_stubbed_run(function(calls)
-    with_notify(function()
-      vim.cmd("Sivka install method=cargo")
-      calls[1].done(false, "boom")
-      vim.cmd("Sivka install method=github")
-      eq(#calls, 2)
-      calls[2].done(true, nil)
-    end)
-  end)
-end
-
--- `on_done` exists because an install is asynchronous and `:Sivka install`
--- reports only by notifying: a script driving this headlessly has nothing else
--- to wait on. Every other case in this file leaves it out, which is the
--- coverage that it stays optional.
-T["install"]["reports success through on_done"] = function()
-  with_stubbed_run(function(calls)
-    with_notify(function()
-      local outcome
-      require("sivka").install({
-        method = "cargo",
-        on_done = function(ok, err)
-          outcome = { ok = ok, err = err }
-        end,
-      })
-
-      eq(outcome, nil)
-      calls[1].done(true, nil)
-      eq(outcome, { ok = true, err = nil })
-    end)
-  end)
-end
-
-T["install"]["reports a failure through on_done"] = function()
-  with_stubbed_run(function(calls)
-    with_notify(function()
-      local outcome
-      require("sivka").install({
-        method = "cargo",
-        on_done = function(ok, err)
-          outcome = { ok = ok, err = err }
-        end,
-      })
-      calls[1].done(false, "boom")
-
-      eq(outcome, { ok = false, err = "boom" })
-    end)
-  end)
-end
-
--- The skip is a success: what a caller waits for is a usable tasksd, not work.
-T["install"]["reports the skip through on_done"] = function()
-  local ran = false
-
-  with_run(function()
-    ran = true
-  end, function()
-    with_usable("0.2.0", "installed", function()
-      with_notify(function()
-        local outcome
-        require("sivka").install({
-          on_done = function(ok, err)
-            outcome = { ok = ok, err = err }
-          end,
-        })
-
-        eq(ran, false)
-        eq(outcome, { ok = true, err = nil })
-      end)
-    end)
-  end)
-end
-
-T["install"]["reports a refused concurrent install through on_done"] = function()
-  with_stubbed_run(function(calls)
-    with_notify(function()
-      local outcome
-      require("sivka").install({ method = "cargo" })
-      require("sivka").install({
-        method = "cargo",
-        on_done = function(ok, err)
-          outcome = { ok = ok, err = err }
-        end,
-      })
-
-      eq(#calls, 1)
-      eq(outcome.ok, false)
-      eq(outcome.err, "an install is already running")
-
-      -- Leaving it unfinished would make every later case see a busy install.
-      calls[1].done(true, nil)
-    end)
-  end)
-end
-
-T["install"]["rejects an on_done that is not a function"] = function()
-  ---@diagnostic disable-next-line: assign-type-mismatch
-  local ok = pcall(require("sivka").install, { on_done = "nope" })
-  eq(ok, false)
 end
 
 return T

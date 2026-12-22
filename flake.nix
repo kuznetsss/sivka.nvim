@@ -24,8 +24,6 @@
 
           packages = with pkgs; [
             coreutils
-            curl
-            gnutar
             just
             lua-language-server
             neovim

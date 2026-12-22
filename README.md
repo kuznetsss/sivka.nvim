@@ -1,15 +1,15 @@
 # sivka.nvim
 
-A Neovim client for [tasksd](https://github.com/kuznetsss/tasksd), a daemon that
+A Neovim client for [sivka](https://github.com/kuznetsss/sivka), a daemon that
 spawns and supervises processes on your behalf.
 
 Neovim's own `:terminal` and `jobstart()` tie a running command to the editor:
-close Neovim and the command goes with it. tasksd holds the process instead. It
-runs the task in its own supervision tree, captures the output into a ring
-buffer, and speaks a small streaming JSON-RPC API over a unix socket. This
-plugin is the Neovim side of that conversation — it starts the daemon when one
-is not running, keeps a single connection to it, and gives you commands to
-start tasks, watch their output, signal them, and feed their stdin.
+close Neovim and the command goes with it. sivka holds the process instead. It
+runs the task in a session of its own, captures the output into a buffer, and
+speaks a small streaming JSON-RPC API over a unix socket. This plugin is the
+Neovim side of that conversation — it starts the daemon when one is not
+running, keeps a single connection to it, and gives you commands to start
+tasks, watch their output, signal them, and feed their stdin.
 
 What that buys you in practice:
 
@@ -22,18 +22,22 @@ What that buys you in practice:
   to is a single config option, from one global daemon down to one per project
   or per instance.
 
+A task's stdin, stdout and stderr are pipes, not a terminal. Programs that
+check for a tty may behave differently than in `:terminal`: no colours, no
+interactive prompts, and output that arrives in chunks rather than line by
+line.
+
 > [!WARNING]
-> Both tasksd and this client are under development. The API may change, and so
+> Both sivka and this client are under development. The API may change, and so
 > may this plugin's options.
 
 ## Requirements
 
-- **Neovim 0.12 or newer.** The plugin is tested on the latest stable Neovim release.
-  It may work with an older Neovim but not guaranteed.
-- **Linux or macOS.** tasksd talks over a unix socket; Windows is not
+- **Neovim 0.13 or newer.**
+- **Linux or macOS.** sivka talks over a unix socket; Windows is not
   supported.
-- **A tasksd binary**, version `0.2.0` or newer. `:Sivka install` can fetch or
-  build one for you — see [Installing the daemon](#installing-the-daemon).
+- **The sivka daemon, version `0.3.0`.** `:Sivka install` builds it for you
+  with cargo — see [Installing the daemon](#installing-the-daemon).
 
 Optional:
 
@@ -63,16 +67,15 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
 }
 ```
 
-With [mini.deps](https://github.com/nvim-mini/mini.nvim):
+With the built-in `vim.pack`:
 
 ```lua
-local add = MiniDeps.add
-add("kuznetsss/sivka.nvim")
-require("sivka").setup({})
+vim.pack.add({ "https://github.com/kuznetsss/sivka.nvim" })
+-- Optional, only if you want to change the config
+require("sivka").setup({
+-- Your config customization
+})
 ```
-
-Any other manager works the same way: put the directory on the `runtimepath`
-and, if you want to change anything, call `require("sivka").setup(opts)`.
 
 ### Installing the daemon
 
@@ -82,44 +85,15 @@ The plugin does not ship the daemon. Run:
 :Sivka install
 ```
 
-This obtains the exact tasksd release this client is pinned to (see
-`lua/sivka/install/pin.lua`) and puts it in
-`stdpath("data")/sivka/bin/tasksd` — deliberately outside the plugin
-directory, so updating the plugin does not wipe it.
+This builds sivka `0.3.0`, the exact version this client is pinned to, with
+`cargo install` from crates.io. It needs `cargo` on `$PATH` and Rust 1.100 or
+newer, and takes a few minutes. The binary goes to
+`stdpath("data")/sivka/bin/sivka`: outside the plugin directory, so updating
+the plugin does not wipe it, and outside `~/.cargo/bin`, so it never shadows a
+sivka you manage yourself.
 
-Three methods are available, and `:Sivka install method=<name>` picks one
-explicitly:
-
-| Method   | What it does | Needs |
-| -------- | ------------ | ----- |
-| `auto`   | Tries `github` first, falls back to `cargo`. The default. | — |
-| `github` | Downloads the prebuilt release archive and verifies it against a digest pinned in this repo. | `curl`, `tar`, and `sha256sum` or `shasum` |
-| `cargo`  | Builds from source at the pinned revision, into the plugin's own `--root` so it never shadows a tasksd you manage yourself. | a Rust toolchain |
-
-Prebuilt binaries currently exist for Linux `x86_64` and `aarch64` only, so on
-macOS `auto` falls through to the source build.
-
-`:Sivka install` refuses to do anything when a usable tasksd is already
-reachable — including one you supplied through `daemon.path`. `:Sivka!
-install` (with the bang) installs over it anyway.
-
-Already have a tasksd? Point at it and skip the install entirely:
-
-```lua
-require("sivka").setup({ daemon = { path = "~/.cargo/bin/tasksd" } })
-```
-
-Installing is asynchronous, and the command reports only by notifying. To
-bootstrap one from a script — a dotfiles setup, or CI — pass `on_done`, which
-is called on every outcome, the refusal above included:
-
-```lua
-require("sivka").install({
-  on_done = function(ok, err)
-    vim.print(ok and "ready" or err)
-  end,
-})
-```
+When that version is already installed, `:Sivka install` says so and does
+nothing; `:Sivka! install` rebuilds it anyway.
 
 ### Checking the setup
 

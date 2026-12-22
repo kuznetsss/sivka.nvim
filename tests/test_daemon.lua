@@ -5,274 +5,292 @@ local eq = MiniTest.expect.equality
 local config = require("sivka.config")
 local daemon = require("sivka.daemon")
 local install = require("sivka.install")
-local pin = require("sivka.install.pin")
 
 local temps = {}
 
----@return string|nil
-local function flag_value(argv, flag)
-  for i, value in ipairs(argv) do
-    if value == flag then
-      return argv[i + 1]
-    end
-  end
-  return nil
+---Every socket a test asked `ensure` for, so `post_case` can stop whatever
+---daemon is listening there. Daemons are detached and outlive this Neovim.
+local sockets = {}
+
+---@return string
+local function new_socket()
+  local path = vim.fn.tempname() .. ".sock"
+  table.insert(sockets, path)
+  return path
 end
 
---------------------------------------------------------------------------------
-
-local T = new_set({
-  hooks = {
-    pre_case = function()
-      config.setup({ daemon = { path = "/bin/sh" } })
-    end,
-    post_once = function()
-      for _, path in ipairs(temps) do
-        vim.fn.delete(path)
-      end
-    end,
-  },
-})
-
---------------------------------------------------------------------------------
--- argv: pure, no daemon required
---------------------------------------------------------------------------------
-
-T["executable()"] = new_set()
-
----Run `fn` with `sivka.install` pretending a binary is (or is not) installed,
----so the result does not depend on whether this machine has a real one.
----
----`daemon.lua` calls these through the module table at call time, so replacing
----the fields is enough.
----@param path string|nil nil means "nothing installed".
-local function with_installed(path, fn)
-  local is_installed, bin_path = install.is_installed, install.bin_path
-  ---@diagnostic disable-next-line: duplicate-set-field
-  install.is_installed = function()
-    return path ~= nil
-  end
-  ---@diagnostic disable-next-line: duplicate-set-field
-  install.bin_path = function()
-    return path
-  end
-
-  local ok, err = pcall(fn)
-  install.is_installed, install.bin_path = is_installed, bin_path
-  if not ok then
-    error(err)
-  end
-end
-
-T["executable()"]["prefers the configured path over an installed binary"] = function()
-  config.setup({ daemon = { path = "/bin/sh" } })
-  with_installed("/managed/bin/tasksd", function()
-    eq({ daemon.executable() }, { "/bin/sh", "config" })
-  end)
-end
-
-T["executable()"]["uses an installed binary when path is unset"] = function()
-  config.setup({ daemon = { path = "" } })
-  with_installed("/managed/bin/tasksd", function()
-    eq({ daemon.executable() }, { "/managed/bin/tasksd", "installed" })
-  end)
-end
-
--- Bare rather than resolved: vim.system does the $PATH lookup.
-T["executable()"]["falls back to a bare name when nothing is installed"] = function()
-  config.setup({ daemon = { path = "" } })
-  with_installed(nil, function()
-    eq({ daemon.executable() }, { "tasksd", "env" })
-  end)
-end
-
--- A path that cannot be launched is worth less than one that can, so it loses
--- to a binary this plugin installed rather than guaranteeing an ENOENT.
-T["executable()"]["ignores a configured path with nothing behind it"] = function()
-  config.setup({ daemon = { path = "/nonexistent/tasksd" } })
-  with_installed("/managed/bin/tasksd", function()
-    eq({ daemon.executable() }, { "/managed/bin/tasksd", "installed" })
-  end)
-  with_installed(nil, function()
-    eq({ daemon.executable() }, { "tasksd", "env" })
-  end)
-end
-
--- A shell expands ~, vim.system does not, so an unexpanded path would be
--- rejected as unrunnable on a file the user can plainly see.
-T["executable()"]["expands ~ in the configured path"] = function()
-  local exe =
-    vim.fs.joinpath(vim.uv.os_homedir(), (".sivka-test-exe-%d"):format(vim.uv.os_getpid()))
-  vim.fn.writefile({ "#!/bin/sh", "exit 0" }, exe)
-  vim.fn.setfperm(exe, "rwx------")
-
-  config.setup({ daemon = { path = "~/" .. vim.fs.basename(exe) } })
-  local resolved, source = daemon.executable()
-  vim.fn.delete(exe)
-
-  eq(resolved, exe)
-  eq(source, "config")
-end
-
-T["argv()"] = new_set()
-
-T["argv()"]["maps config onto tasksd flags"] = function()
-  config.setup({
-    daemon = {
-      path = "/bin/sh",
-      thread_number = 7,
-      task_buffer_size = 123,
-      graceful_period = 11,
-    },
-  })
-  local argv = daemon.argv("/tmp/x.sock")
-
-  eq(argv[1], "/bin/sh")
-  eq(flag_value(argv, "--unix-socket-path"), "/tmp/x.sock")
-  eq(flag_value(argv, "--thread-number"), "7")
-  eq(flag_value(argv, "--process-buffer-size"), "123")
-  eq(flag_value(argv, "--graceful-period"), "11")
-end
-
--- Stubbed because executable() prefers a plugin-installed binary, so on a
--- machine that has run `:Sivka install` the answer is a path, not a bare name.
-T["argv()"]["takes its program from executable()"] = function()
-  config.setup({ daemon = { path = "" } })
-  with_installed(nil, function()
-    eq(daemon.argv("/tmp/x.sock")[1], "tasksd")
-  end)
-  with_installed("/managed/bin/tasksd", function()
-    eq(daemon.argv("/tmp/x.sock")[1], "/managed/bin/tasksd")
-  end)
-end
-
--- Unchecked, a renamed or misspelled option reaches the daemon as the literal
--- string "nil", which tasksd rejects with an opaque clap error.
-T["argv()"]["rejects a non-numeric option instead of passing nil"] = function()
-  config.setup({ daemon = { path = "/bin/sh", thread_number = "many" } })
-  MiniTest.expect.error(function()
-    daemon.argv("/tmp/x.sock")
-  end, "thread_number must be a number")
-end
-
---------------------------------------------------------------------------------
--- usable_version: the pre-launch version gate
---------------------------------------------------------------------------------
-
-T["usable_version()"] = new_set()
-
----tostring() rather than indexing directly, so a nil error message fails the
----assertion instead of raising a nil-index inside the test.
-local function contains(text, needle)
-  return tostring(text):find(needle, 1, true) ~= nil
-end
-
----An executable stand-in for tasksd that prints `output` for --version.
+---A stand-in for sivka that answers `--version` with `sivka <version>` and
+---otherwise runs the shell lines in `body`.
+---@param version string
+---@param body string[]
 ---@return string path
-local function fake_tasksd(output)
+local function fake_sivka(version, body)
   local path = vim.fn.tempname()
-  vim.fn.writefile({ "#!/bin/sh", ("printf '%%s\\n' %s"):format(vim.fn.shellescape(output)) }, path)
+  vim.fn.writefile(
+    vim.list_extend({
+      "#!/bin/sh",
+      ('[ "$1" = --version ] && { echo "sivka %s"; exit 0; }'):format(version),
+    }, body),
+    path
+  )
   vim.fn.setfperm(path, "rwx------")
   table.insert(temps, path)
   return path
 end
 
-T["usable_version()"]["accepts a binary at the minimum"] = function()
-  local version, err = daemon.usable_version(fake_tasksd("tasksd " .. pin.MIN_VERSION), "config")
-
-  eq(version, pin.MIN_VERSION)
-  eq(err, nil)
-end
-
--- Naming the source is the point: "too old" alone leaves the user guessing
--- which of the three candidates the client even picked.
-T["usable_version()"]["names daemon.path when that is what is stale"] = function()
-  local version, err = daemon.usable_version(fake_tasksd("tasksd 0.0.1"), "config")
-
-  eq(version, nil)
-  eq(contains(err, "daemon.path"), true)
-  eq(contains(err, "0.0.1"), true)
-  eq(contains(err, pin.MIN_VERSION), true)
-end
-
-T["usable_version()"]["points at :Sivka install for a stale installed binary"] = function()
-  local _, err = daemon.usable_version(fake_tasksd("tasksd 0.0.1"), "installed")
-
-  eq(contains(err, ":Sivka install"), true)
-end
-
-T["usable_version()"]["rejects a binary that will not say what it is"] = function()
-  local version, err = daemon.usable_version("/nonexistent/tasksd", "env")
-
-  eq(version, nil)
-  eq(contains(err, "could not read the version"), true)
-end
-
--- Refusing rather than quietly launching something else: the user pointed at
--- this binary, so substituting another one behind their back is worse than
--- failing with a reason.
-T["usable_version()"]["stops ensure() before anything is spawned"] = function()
-  config.setup({ daemon = { path = fake_tasksd("tasksd 0.0.1") } })
-  local socket_path = ("/tmp/sivka-test-stale-%d.sock"):format(vim.uv.os_getpid())
-  vim.fn.delete(socket_path)
-
-  local done, ok, err = false, nil, nil
-  daemon.ensure(socket_path, function(o, e)
-    done, ok, err = true, o, e
-  end)
-
-  eq(
-    vim.wait(10000, function()
-      return done
-    end, 20),
-    true
+---@param socket_path string
+local function ensure(socket_path)
+  local task = vim.async.run(
+    ---@async
+    ---@return boolean ok
+    ---@return string? err
+    function()
+      return daemon.ensure(socket_path)
+    end
   )
-  eq(ok, false)
-  eq(contains(err, "could not launch tasksd"), true)
-  eq(contains(err, "0.0.1"), true)
-  eq(vim.uv.fs_stat(socket_path), nil)
+  return task:wait(5000)
 end
 
---------------------------------------------------------------------------------
--- ensure: the callback contract
---------------------------------------------------------------------------------
+---@param signal string
+---@param socket_path string
+local function pkill(signal, socket_path)
+  vim.system({ "pkill", "-" .. signal, "-f", socket_path }):wait()
+end
+
+---tostring() so a nil message fails the assertion instead of raising.
+local function expect_contains(text, fragment)
+  eq(tostring(text):find(fragment, 1, true) ~= nil, true)
+end
+
+local T = new_set({
+  hooks = {
+    pre_case = function()
+      config.current = vim.deepcopy(config.default)
+    end,
+    post_case = function()
+      for _, path in ipairs(sockets) do
+        pkill("TERM", path)
+      end
+      sockets = {}
+    end,
+    post_once = function()
+      for _, path in ipairs(temps) do
+        vim.fn.delete(path, "rf")
+      end
+    end,
+  },
+})
+
+T["executable()"] = new_set()
+
+T["executable()"]["is ours when daemon.path is unset"] = function()
+  local exe, source = daemon.executable()
+
+  eq(exe, install.bin_path())
+  eq(source, "installed")
+end
+
+T["executable()"]["is daemon.path when set"] = function()
+  config.setup({ daemon = { path = "/opt/sivka/bin/sivka" } })
+
+  local exe, source = daemon.executable()
+
+  eq(exe, "/opt/sivka/bin/sivka")
+  eq(source, "config")
+end
+
+T["executable()"]["expands ~ and $VAR in daemon.path"] = function()
+  config.setup({ daemon = { path = "~/$SIVKA_TEST_DIR/sivka" } })
+  vim.env.SIVKA_TEST_DIR = "bin"
+
+  local exe = daemon.executable()
+  vim.env.SIVKA_TEST_DIR = nil
+
+  eq(exe, vim.fs.joinpath(vim.env.HOME, "bin", "sivka"))
+end
+
+-- Falling back to ours would run a binary the user did not choose.
+T["executable()"]["returns a daemon.path that does not exist"] = function()
+  config.setup({ daemon = { path = "/nonexistent/sivka" } })
+
+  local exe, source = daemon.executable()
+
+  eq(exe, "/nonexistent/sivka")
+  eq(source, "config")
+end
+
+T["argv()"] = new_set()
+
+T["argv()"]["starts with the executable"] = function()
+  config.setup({ daemon = { path = "/opt/sivka/bin/sivka" } })
+
+  eq(daemon.argv("/tmp/x.sock")[1], "/opt/sivka/bin/sivka")
+end
+
+T["argv()"]["ends with -- and the socket path"] = function()
+  local argv = daemon.argv("/tmp/x.sock")
+
+  eq(vim.list_slice(argv, #argv - 1), { "--", "/tmp/x.sock" })
+end
+
+T["argv()"]["passes no tuning flags by default"] = function()
+  local argv = daemon.argv("/tmp/x.sock")
+
+  eq(vim.list_slice(argv, 2), { "--quiet", "--", "/tmp/x.sock" })
+end
+
+T["argv()"]["passes the options that are set as flags"] = function()
+  config.setup({
+    daemon = {
+      thread_number = 2,
+      task_buffer_size = 500,
+      graceful_period = 0,
+      shutdown_period = 600,
+      finished_tasks_capacity = 10,
+    },
+  })
+
+  eq(vim.list_slice(daemon.argv("/tmp/x.sock"), 2), {
+    "--quiet",
+    "--thread-number",
+    "2",
+    "--process-buffer-size",
+    "500",
+    "--graceful-period",
+    "0",
+    "--shutdown-period",
+    "600",
+    "--finished-tasks-capacity",
+    "10",
+    "--",
+    "/tmp/x.sock",
+  })
+end
+
+T["argv()"]["expands ~ in log_file"] = function()
+  config.setup({ daemon = { log_file = "~/sivka.log" } })
+
+  eq(vim.list_slice(daemon.argv("/tmp/x.sock"), 2, 4), {
+    "--quiet",
+    "--log-file",
+    vim.fs.joinpath(vim.env.HOME, "sivka.log"),
+  })
+end
+
+T["argv()"]["keeps a socket path starting with - after --"] = function()
+  local argv = daemon.argv("-x.sock")
+
+  eq(vim.list_slice(argv, #argv - 1), { "--", "-x.sock" })
+end
 
 T["ensure()"] = new_set()
 
--- The early-exit path runs out of vim.system's on_exit, a |fast-event| context
--- where vim.fn and vim.wait raise E5560. Callers log from this callback, so a
--- missing hop to the main loop only bites when a daemon dies right after
--- launching. /bin/sh spawns fine and then rejects tasksd's flags: that shape.
-T["ensure()"]["hands its callback back on the main loop"] = function()
-  config.setup({ daemon = { path = "/bin/sh" } })
-  local socket_path = ("/tmp/sivka-test-ensure-%d.sock"):format(vim.uv.os_getpid())
-  vim.fn.delete(socket_path)
+T["ensure()"]["launches the installed sivka"] = function()
+  local socket = new_socket()
 
-  local done, ok, fast_context_err = false, nil, nil
-  daemon.ensure(socket_path, function(o)
-    ok = o
-    -- Vimscript-backed, so this raises rather than returning a path if the
-    -- callback arrived in a fast-event context.
-    local called, err = pcall(vim.fn.tempname)
-    fast_context_err = not called and tostring(err) or nil
-    done = true
-  end)
+  local ok, err = ensure(socket)
 
-  local finished = vim.wait(10000, function()
-    return done
-  end, 20)
-
-  eq(finished, true)
-  eq(ok, false) -- sh cannot parse tasksd's flags, so it exits non-zero
-  eq(fast_context_err, nil)
+  eq({ ok, err }, { true, nil })
+  eq((vim.uv.fs_stat(socket) or {}).type, "socket")
 end
 
-T["argv()"]["omits --log-file unless configured"] = function()
-  config.setup({ daemon = { path = "/bin/sh" } })
-  eq(flag_value(daemon.argv("/tmp/x.sock"), "--log-file"), nil)
+-- Catches a flag name sivka does not know, which argv() tests cannot.
+T["ensure()"]["launches sivka with every option set"] = function()
+  local log_file = vim.fn.tempname()
+  table.insert(temps, log_file)
+  config.setup({
+    daemon = {
+      log_file = log_file,
+      thread_number = 2,
+      task_buffer_size = 500,
+      graceful_period = 1,
+      shutdown_period = 600,
+      finished_tasks_capacity = 10,
+    },
+  })
 
-  config.setup({ daemon = { path = "/bin/sh", log_file = "/tmp/tasksd.log" } })
-  eq(flag_value(daemon.argv("/tmp/x.sock"), "--log-file"), "/tmp/tasksd.log")
+  eq({ ensure(new_socket()) }, { true, nil })
+  eq(vim.uv.fs_stat(log_file) ~= nil, true)
+end
+
+T["ensure()"]["reuses a daemon already listening"] = function()
+  local socket = new_socket()
+  ensure(socket)
+  -- Launching again would fail on this path.
+  config.setup({ daemon = { path = "/nonexistent/sivka" } })
+
+  eq({ ensure(socket) }, { true, nil })
+end
+
+T["ensure()"]["replaces a killed daemon's socket file"] = function()
+  local socket = new_socket()
+  ensure(socket)
+  pkill("KILL", socket)
+  vim.wait(1000, function()
+    return vim.system({ "pgrep", "-f", socket }):wait().code ~= 0
+  end)
+
+  eq({ ensure(socket) }, { true, nil })
+end
+
+T["ensure()"]["refuses a daemon.path of an unsupported version"] = function()
+  config.setup({ daemon = { path = fake_sivka("0.4.0", { "exit 1" }) } })
+
+  local ok, err = ensure(new_socket())
+
+  eq(ok, false)
+  expect_contains(err, "is sivka 0.4.0, this client needs ^0.3.0")
+  expect_contains(err, "unset daemon.path")
+end
+
+T["ensure()"]["says to install when ours is missing"] = function()
+  local original = install.bin_path
+  ---@diagnostic disable-next-line: duplicate-set-field
+  install.bin_path = function()
+    return "/nonexistent/sivka"
+  end
+
+  local ok, err = ensure(new_socket())
+  install.bin_path = original
+
+  eq(ok, false)
+  expect_contains(err, "/nonexistent/sivka cannot report its version")
+  expect_contains(err, "run `:Sivka install`")
+end
+
+T["ensure()"]["reports a daemon that dies at startup"] = function()
+  config.setup({ daemon = { path = fake_sivka("0.3.0", { "echo boom >&2", "exit 3" }) } })
+
+  local ok, err = ensure(new_socket())
+
+  eq(ok, false)
+  expect_contains(err, "sivka exited with code 3 at startup: boom")
+end
+
+T["ensure()"]["stops a daemon that never listens"] = function()
+  local pidfile = vim.fn.tempname()
+  table.insert(temps, pidfile)
+  config.setup({
+    daemon = {
+      path = fake_sivka("0.3.0", {
+        ("echo $$ > %s"):format(vim.fn.shellescape(pidfile)),
+        "exec sleep 30",
+      }),
+    },
+  })
+  local socket = new_socket()
+
+  local ok, err = ensure(socket)
+
+  eq(ok, false)
+  expect_contains(err, "did not listen on " .. socket)
+  local pid = assert(tonumber(vim.fn.readfile(pidfile)[1]))
+  eq(
+    vim.wait(1000, function()
+      return vim.uv.kill(pid, 0) ~= 0
+    end),
+    true
+  )
 end
 
 return T

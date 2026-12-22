@@ -39,24 +39,16 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      - name: Resolve where the plugin installs tasksd
-        run: |
-          bin="$(nix develop --command nvim -l .github/scripts/bin-path.lua)"
-          echo "TASKSD_BIN=$bin" >> "$GITHUB_ENV"
-
-      - name: Restore the built tasksd
-        if: runner.os == 'macOS'
+      - name: Restore the built sivka
+        id: cache
         uses: actions/cache@v6
         with:
-          path: ${{ env.TASKSD_BIN }}
-          key: tasksd-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lua/sivka/install/pin.lua') }}
+          path: ~/.local/share/nvim/sivka
+          key: sivka-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lua/sivka/install.lua') }}
 
       - name: Select a Rust toolchain
-        if: runner.os == 'macOS'
+        if: steps.cache.outputs.cache-hit != 'true'
         run: nix develop --command rustup default stable
-
-      - name: Install tasksd
-        run: nix develop --command nvim -l .github/scripts/install.lua
 
       - run: nix develop --command just test
 
